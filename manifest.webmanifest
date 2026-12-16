@@ -1,0 +1,14 @@
+{
+  "name": "倉庫原物料盤點",
+  "short_name": "原物料盤點",
+  "lang": "zh-Hant-TW",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#164c40",
+  "background_color": "#f5f6f2",
+  "icons": [
+    { "src": "./icon.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any" }
+  ]
+}

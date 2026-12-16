@@ -1,0 +1,14 @@
+# Only the app files are published.
+*
+!index.html
+!app.js
+!stock.js
+!style.css
+!sw.js
+!manifest.webmanifest
+!icon.svg
+!lib/
+!lib/xlsx.full.min.js
+!README.md
+!.gitignore
+!.nojekyll
