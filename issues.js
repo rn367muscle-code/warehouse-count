@@ -42,7 +42,7 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, differe
     event.preventDefault();
     const name = $("orderName").value.trim();
     if (!validName(name)) return;
-    data.orders.unshift({ name, rows: [] });
+    data.orders.unshift({ name, rows: [], step: 1 });
     $("orderName").value = "";
     openOrder(0);
     part.focus();
@@ -53,7 +53,7 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, differe
     if (name == null || !validName(name, order)) return;
     order.name = name;
     $("outputName").textContent = name;
-    $("orders").selectedOptions[0].textContent = name;
+    $("orders").selectedOptions[0].textContent = orderLabel(order);
     save();
   };
   $("deleteOrder").onclick = () => {
@@ -66,14 +66,13 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, differe
   function openOrder(index, persist = true) {
     data.index = index;
     if (persist) save();
-    $("orders").replaceChildren(...data.orders.map(order => el("option", order.name)));
+    $("orders").replaceChildren(...data.orders.map(order => el("option", orderLabel(order))));
     if (!current()) $("orders").append(el("option", "尚無供單"));
     $("orders").selectedIndex = index;
     $("orders").disabled = $("renameOrder").disabled = $("deleteOrder").disabled = !current();
     $("orderDetail").hidden = !current();
     $("outputName").textContent = current()?.name ?? "";
-    form.reset();
-    lookup();
+    resetEntry();
     renderRows();
   }
 
@@ -82,58 +81,167 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, differe
     return !text && !input.required ? null : decimalQuantity(text);
   }
   const invalid = "請輸入大於或等於 0 的數量，最多 3 位小數。";
+  const balance = $("balance");
+  function fitBalance() {
+    balance.style.fontSize = "";
+    if (!balance.clientWidth) return;
+    for (let size = 15; size >= 8; size--) {
+      if (balance.scrollHeight <= balance.clientHeight && balance.scrollWidth <= balance.clientWidth) break;
+      balance.style.fontSize = size + "px";
+    }
+  }
+  if (typeof ResizeObserver === "function") new ResizeObserver(fitBalance).observe(balance);
+
+  const issued = $("issued");
+  const planned = $("planned");
+  const submit = form.querySelector("button.primary");
+  const registering = () => current()?.step === 1;
+  const orderLabel = order => order.name + (order.completed ? "（已完成）" : "");
+  let selected = null;
+
+  function warn(text) {
+    $("issueWarn").textContent = text;
+    $("issueWarn").hidden = !text;
+  }
+  function resetEntry() {
+    form.reset();
+    selected = null;
+    $("unfinishedPrompt").hidden = true;
+    const pre = registering();
+    $("step1Btn").setAttribute("aria-pressed", pre);
+    $("step2Btn").setAttribute("aria-pressed", !pre);
+    $("finishPreBtn").hidden = !pre;
+    $("finishOrderBtn").hidden = pre;
+    submit.textContent = pre ? "加入預登記" : "確認發料";
+    lookup();
+  }
+  function changeStep(step) {
+    current().step = step;
+    resetEntry();
+    renderRows();
+    save();
+    part.focus();
+  }
+  $("step1Btn").onclick = () => changeStep(1);
+  $("step2Btn").onclick = $("finishPreBtn").onclick = () => changeStep(2);
+
   function lookup() {
     const code = StockImport.normalize(part.value);
-    const bins = byPart.get(code);
-    const actual = quantity($("issued"));
-    let system = null;
-    let text = "";
-    if (bins) {
-      system = Array.from(bins.values()).reduce((sum, bin) => sum + bin.units, 0) / 1000;
-      text = "帳上 " + String(system);
-      if (Number.isFinite(actual)) text += "　發料當下差異 " + signed(difference(actual, system));
-    } else if (code) {
-      text = (hasStock() ? "查無此料號" : "尚未匯入庫存清單");
+    const pre = registering();
+    const match = selected && selected.part === code ? selected :
+      (current()?.rows.find(row => row.part === code && row.actual == null) || current()?.rows.find(row => row.part === code));
+    const row = pre ? null : match;
+    if (selected !== row) {
+      selected = row;
+      issued.value = row?.actual ?? "";
+      planned.value = row?.plan ?? "";
     }
-    $("balance").textContent = text;
-    $("balance").className = code && !bins ? "loss" : "";
-    return { part: code, system };
+    issued.disabled = planned.disabled = !row;
+    submit.disabled = !pre && !row;
+    warn(!code || pre ? "" : !row ? "此料號不在預登記清單中，不能發料" :
+      row.actual != null ? "此料號已發料，可修改數量。" : "");
+    const bins = byPart.get(code);
+    const system = match ? match.system : bins ?
+      Array.from(bins.values()).reduce((sum, bin) => sum + bin.units, 0) / 1000 : null;
+    let text = "";
+    if (system != null) {
+      text = "帳上 " + system;
+      const actual = quantity(issued);
+      if (Number.isFinite(actual)) text += "\n發料當下差異 " + signed(difference(actual, system));
+    } else if (code) {
+      text = hasStock() ? "查無此料號" : "尚未匯入庫存清單";
+    }
+    balance.textContent = text;
+    balance.className = code && system == null ? "loss" : "";
+    fitBalance();
+    return { code, system, match };
+  }
+  function selectRow(row) {
+    part.value = row.part;
+    selected = row;
+    issued.value = row.actual ?? "";
+    planned.value = row.plan ?? "";
+    lookup();
+    issued.focus();
+    issued.select();
   }
   form.oninput = lookup;
   form.onsubmit = event => {
     event.preventDefault();
-    const row = lookup();
-    if (!row.part) return toast("請輸入料號。");
-    row.actual = quantity($("issued"));
-    row.plan = quantity($("planned"));
-    row.returned = null;
-    if (Number.isNaN(row.actual) || Number.isNaN(row.plan)) return toast(invalid);
-    current().rows.push(row);
+    const { code, system, match } = lookup();
+    if (!code) return toast("請輸入料號。");
+    const order = current();
+    if (registering()) {
+      order.rows.push({ part: code, system, actual: null, plan: null, returned: null });
+      order.completed = false;
+    } else {
+      if (!match) return;
+      const actual = quantity(issued);
+      const plan = quantity(planned);
+      if (Number.isNaN(actual) || Number.isNaN(plan)) return toast(invalid);
+      match.actual = actual;
+      match.plan = plan;
+    }
     save();
+    resetEntry();
     renderRows();
-    form.reset();
-    lookup();
     part.focus();
   };
 
+  $("finishOrderBtn").onclick = () => {
+    const order = current();
+    const pending = order.rows.filter(row => row.actual == null);
+    if (pending.length) {
+      $("unfinishedPrompt").textContent = "未完成發料：還有 " + pending.length +
+        " 筆未發料，料號：" + pending.map(row => row.part).join("、");
+      $("unfinishedPrompt").hidden = false;
+      return;
+    }
+    if (!order.rows.length) return;
+    order.completed = true;
+    save();
+    resetEntry();
+    renderRows();
+  };
+
   function result(row) {
-    if (row.returned == null || row.plan == null) return null;
+    if (row.actual == null || row.returned == null || row.plan == null) return null;
     return (milli(row.plan) - (milli(row.actual) - milli(row.returned))) / 1000;
   }
   function renderRows() {
     const rows = current()?.rows || [];
     $("issueRows").replaceChildren();
-    $("issueCount").textContent = rows.length + " 筆";
+    const done = rows.filter(row => row.actual != null).length;
+    $("issueCount").textContent = "已預登記 " + rows.length + " 筆";
+    $("orderProgress").textContent = "已發料 " + done + " / " + rows.length + " 筆" +
+      (current()?.completed ? "，供單已完成" : "");
+    $("finishOrderBtn").disabled = !rows.length || !!current()?.completed;
+    if (current()) $("orders").selectedOptions[0].textContent = orderLabel(current());
     for (const row of rows) {
       const line = el("div", null, "issueRow");
+      const pending = row.actual == null;
+      line.setAttribute("data-part", row.part);
+      line.setAttribute("data-status", pending ? "pending" : "done");
+      if (!registering()) {
+        line.onclick = event => {
+          if (!event.target.closest("input,label,button")) selectRow(row);
+        };
+      }
       const info = el("strong", row.part);
       info.append(el("small", row.system == null ? "查無帳上數" : "帳上 " + row.system));
       const delta = el("small");
       info.append(delta);
+      const status = pending ? "未發料" : "已發料";
+      if (registering()) info.append(el("small", status));
+      else {
+        const pick = el("button", status, "pickRow");
+        pick.onclick = () => selectRow(row);
+        info.append(pick);
+      }
       const total = el("b");
       const note = el("div", null, "loss lossNote");
       function update() {
-        delta.textContent = "發料差異 " + (row.system == null ? "—" : signed(difference(row.actual, row.system)));
+        delta.textContent = "發料差異 " + (pending || row.system == null ? "—" : signed(difference(row.actual, row.system)));
         const value = result(row);
         total.textContent = value == null ? "—" : signed(value);
         total.className = value < 0 ? "loss" : "";
@@ -144,6 +252,7 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, differe
       for (const [field, title] of [["actual", "實際發料量"], ["plan", "應發量"], ["returned", "回料量"]]) {
         const label = el("label", title);
         const input = el("input");
+        input.disabled = pending || registering();
         input.inputMode = "decimal";
         input.required = field === "actual";
         input.value = row[field] ?? "";
@@ -152,6 +261,10 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, differe
           input.setCustomValidity(Number.isNaN(value) ? invalid : "");
           if (Number.isNaN(value)) return;
           row[field] = value;
+          if (selected === row && field !== "returned") {
+            (field === "actual" ? issued : planned).value = value ?? "";
+            lookup();
+          }
           update();
           save();
           preview();
@@ -170,6 +283,8 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, differe
       remove.onclick = () => {
         if (!confirm("確定移除「" + row.part + "」這筆明細？")) return;
         rows.splice(rows.indexOf(row), 1);
+        if (!rows.length || rows.some(item => item.actual == null)) current().completed = false;
+        resetEntry();
         save();
         renderRows();
       };
@@ -226,6 +341,8 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, differe
       order: {
         name: order.name,
         number: order.name,
+        step: order.step ?? 2,
+        completed: !!order.completed,
         rows: order.rows.map(row => ({
           part: row.part,
           system: row.system ?? null,
@@ -287,6 +404,8 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, differe
     const id = number || name;
     if (!id || id.length > 80 || (name && name.length > 80)) return { error: "檔案格式錯誤：缺少供單名稱或編號，或名稱太長。" };
     if (!Array.isArray(src.rows)) return { error: "檔案格式錯誤：缺少供單明細。" };
+    if (src.step !== undefined && ![1, 2].includes(src.step)) return { error: badFile };
+    if (src.completed !== undefined && typeof src.completed !== "boolean") return { error: badFile };
     const rows = [];
     for (let i = 0; i < src.rows.length; i++) {
       const r = src.rows[i];
@@ -294,7 +413,7 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, differe
       if (!r || typeof r !== "object") return { error: "檔案格式錯誤：" + where + "明細不正確。" };
       const part = typeof r.part === "string" ? StockImport.normalize(r.part) : "";
       if (!part) return { error: "檔案格式錯誤：" + where + "缺少料號。" };
-      const actual = checkQty(r.actual, false);
+      const actual = checkQty(r.actual, r.actual === null);
       const plan = checkQty(r.plan, true);
       const returned = checkQty(r.returned, true);
       const system = r.system == null ? null : (typeof r.system === "number" && Number.isFinite(r.system) ? r.system : NaN);
@@ -302,9 +421,10 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, differe
       if (Number.isNaN(plan)) return { error: "檔案格式錯誤：" + where + "的應發量不正確。" };
       if (Number.isNaN(returned)) return { error: "檔案格式錯誤：" + where + "的回料量不正確。" };
       if (Number.isNaN(system)) return { error: "檔案格式錯誤：" + where + "的帳上庫存數不正確。" };
-      rows.push({ part, system, actual, plan, returned });
+      rows.push({ part, system, actual, plan, returned: actual == null ? null : returned });
     }
-    return { order: { name: name || id, number: id, rows } };
+    const completed = !!src.completed && rows.length > 0 && rows.every(row => row.actual != null);
+    return { order: { name: name || id, number: id, rows, step: src.step ?? 2, completed } };
   }
   function askDuplicate(name) {
     return new Promise(resolve => {
@@ -332,23 +452,24 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, differe
     const parsed = parseOrderFile(text);
     if (parsed.error) { syncMsg(parsed.error, true); return; }
     const incoming = parsed.order;
-    const index = data.orders.findIndex(o => o.name === incoming.number || o.name === incoming.name);
+    const { number, ...order } = incoming;
+    const index = data.orders.findIndex(o => o.name === number || o.name === order.name);
     let message;
     if (index >= 0) {
       const choice = await askDuplicate(data.orders[index].name);
       if (choice === "cancel") { syncMsg("已取消匯入，原本的供單沒有變更。", false); return; }
       if (choice === "overwrite") {
-        data.orders[index] = { name: data.orders[index].name, rows: incoming.rows };
+        data.orders[index] = { ...order, name: data.orders[index].name };
         openOrder(index);
         message = "已覆蓋供單「" + data.orders[index].name + "」（" + incoming.rows.length + " 筆）。";
       } else {
         const name = copyName(incoming.name);
-        data.orders.unshift({ name, rows: incoming.rows });
+        data.orders.unshift({ ...order, name });
         openOrder(0);
         message = "已另存為供單「" + name + "」（" + incoming.rows.length + " 筆）。";
       }
     } else {
-      data.orders.unshift({ name: incoming.name, rows: incoming.rows });
+      data.orders.unshift(order);
       openOrder(0);
       message = "已匯入供單「" + incoming.name + "」（" + incoming.rows.length + " 筆）。";
     }
@@ -382,8 +503,12 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, differe
     lookup,
     scan(code) {
       part.value = code;
-      lookup();
-      $("issued").focus();
+      if (registering()) { if (form.requestSubmit) form.requestSubmit(); else form.onsubmit({ preventDefault() {} }); }
+      else {
+        const { match } = lookup();
+        if (match) selectRow(match);
+        else part.select?.();
+      }
     }
   };
 }

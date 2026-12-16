@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#164c40">
-  <title>倉庫原物料盤點</title>
+  <title>倉庫番小幫手</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
   <script defer src="lib/xlsx.full.min.js"></script>
@@ -36,7 +36,7 @@
   </svg>
   <header>
     <div class="container topbar">
-      <h1><img src="./icon.svg" width="40" height="40" alt="">倉庫原物料盤點</h1>
+      <h1><img src="./icon.svg" width="40" height="40" alt="">倉庫番小幫手</h1>
       <span id="todayLabel"><svg class="ico"><use href="#calendar"/></svg><time id="today"></time></span>
       <span id="storage"><svg class="ico"><use href="#shield"/></svg><span id="storageText">僅存於本機</span></span>
     </div>
@@ -231,17 +231,29 @@
         <section class="card">
           <h2><span class="step">2</span>登記發料</h2>
           <p>系統帳上庫存數合計同料號所有儲位，含空白儲位。掃描供單只讀取料號。</p>
+          <div class="modes" role="group" aria-label="發料步驟">
+            <button id="step1Btn" aria-pressed="true">步驟1 預登記</button>
+            <button id="step2Btn" aria-pressed="false">步驟2 實領</button>
+          </div>
           <form id="issueForm" novalidate>
-            <div><div class="issuePartHead"><label for="issuePart">料號</label><span id="balance" role="status" aria-live="polite"></span></div><span class="issueBar"><input id="issuePart" autocomplete="off" required><button type="button" id="issueScan"><svg class="ico"><use href="#camera"/></svg>掃描</button></span></div>
+            <div><label for="issuePart">料號</label><span class="issueBar"><input id="issuePart" autocomplete="off" required><button type="button" id="issueScan"><svg class="ico"><use href="#camera"/></svg>掃描</button></span></div>
+            <div class="balanceField"><span id="balanceLabel">帳上數</span><span id="balance" role="status" aria-labelledby="balanceLabel" aria-live="polite"></span></div>
             <label>實際發料量<input id="issued" inputmode="decimal" required></label>
             <label>應發量（選填）<input id="planned" inputmode="decimal"></label>
-            <button class="primary">加入明細</button>
+            <div id="issueWarn" role="alert" hidden></div>
+            <button class="primary">加入預登記</button>
           </form>
+          <button id="finishPreBtn">完成預登記，開始實領</button>
         </section>
         <section class="card">
           <div class="issueBar"><h2><span class="step">3</span>發料與回料明細</h2><b id="issueCount"></b></div>
           <p>發料當下差異＝實際發料量 − 系統帳上庫存數</p>
           <p>盤盈盤損＝應發量 −（實際發料量 − 回料量）。負數（紅色）為盤損，正數為盤盈。未回料請留空，確認無回料請填 0。</p>
+          <div class="issueBar">
+            <b id="orderProgress" role="status"></b>
+            <button id="finishOrderBtn">完成供單</button>
+          </div>
+          <div id="unfinishedPrompt" role="alert" hidden></div>
           <div id="issueRows"></div>
         </section>
         <section class="card" id="issueOutput">
