@@ -279,8 +279,8 @@
     if (dialog.close) dialog.close();
     else dialog.removeAttribute("open");
   }
-  document.querySelectorAll("dialog").forEach(dialog => {
-    dialog.querySelector(".close").onclick = () => closeDialog(dialog);
+  document.querySelectorAll("dialog .close").forEach(button => {
+    button.onclick = () => closeDialog(button.closest("dialog"));
   });
 
   function displayStock() {
@@ -486,7 +486,7 @@
     showLocations(byPart.get(part), location);
   }
 
-  // All part entry, including a future input action, goes through this function.
+  // Manual entry, list selection and scans all share the same stock lookup.
   function setPartNo(value, { keepLocation, record } = {}) {
     if (partInput.value !== value) partInput.value = value;
     // Only new part entry can auto-select a bin. Preserve manual and saved bins.
@@ -621,6 +621,23 @@
   }
   document.addEventListener("pointerdown", closeOutside);
   document.addEventListener("focusin", closeOutside);
+
+  PartScanner.attach({
+    byPart,
+    open(dialog) {
+      hideOptions();
+      $("scanPart").focus({ preventScroll: true });
+      showDialog(dialog);
+    },
+    close: closeDialog,
+    onScan(part) {
+      setPartNo(part);
+      if (autoLocation) actualInput.focus();
+      else if (!$("locationChoices").hidden) $("locationChoices").scrollIntoView({ block: "nearest" });
+      toast("已掃描料號 " + part);
+    }
+  });
+
   let openingCalculator = false;
   actualInput.oninput = () => lookup();
   actualInput.onblur = () => {

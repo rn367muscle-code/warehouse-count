@@ -2,6 +2,7 @@
 *
 !index.html
 !app.js
+!scanner.js
 !stock.js
 !style.css
 !sw.js
@@ -9,6 +10,8 @@
 !icon.svg
 !lib/
 !lib/xlsx.full.min.js
+!lib/zxing.min.js
+!lib/zxing.LICENSE.txt
 !README.md
 !.gitignore
 !.nojekyll

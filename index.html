@@ -9,6 +9,9 @@
   <link rel="stylesheet" href="./style.css">
   <script defer src="lib/xlsx.full.min.js"></script>
   <script defer src="./stock.js"></script>
+  <!-- @zxing/library 0.21.3，授權檔見 lib/zxing.LICENSE.txt -->
+  <script defer src="./lib/zxing.min.js"></script>
+  <script defer src="./scanner.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
@@ -19,6 +22,8 @@
     <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.75"/></symbol>
     <symbol id="barcode" viewBox="0 0 24 24"><path d="M2.5 5v14M6 5v14m3-14v14m4-14v14m4-14v14m4-14v14"/></symbol>
+    <symbol id="camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></symbol>
+    <symbol id="flash" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></symbol>
     <symbol id="calculator" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 6h8M8 11h.1m3.9 0h.1m3.9 0h.1M8 14.5h.1m3.9 0h.1m3.9 0V18M8 18h.1m3.9 0h.1"/></symbol>
     <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m8 12 2.7 2.8L16.5 9"/></symbol>
     <symbol id="reset" viewBox="0 0 24 24"><path d="M3.5 4v6h6m-6 0a8.5 8.5 0 1 1 2 8"/></symbol>
@@ -110,6 +115,7 @@
               <svg class="ico"><use href="#barcode"/></svg>
               <input id="partNo" placeholder="輸入料號或部分字元" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="partNoOptions" spellcheck="false" autocapitalize="characters" autocorrect="off" enterkeyhint="next">
               <button type="button" class="disclose" aria-label="顯示料號選項" aria-controls="partNoOptions"><svg class="ico"><use href="#down"/></svg></button>
+              <button type="button" id="scanPart" aria-label="掃描料號 QR Code" aria-haspopup="dialog" aria-controls="scanDialog"><svg class="ico" aria-hidden="true"><use href="#camera"/></svg><span>掃描</span></button>
               <div class="options" id="partNoOptions" role="listbox" aria-label="料號選項" hidden></div>
             </div>
             <div id="locationChoices" role="group" aria-label="點選儲位帶入帳上數" hidden>
@@ -198,6 +204,21 @@
       </section>
     </div>
   </main>
+  <dialog id="scanDialog" role="dialog" aria-modal="true" aria-labelledby="scanTitle" aria-describedby="scanStatus">
+    <div class="section-head">
+      <h2 id="scanTitle"><svg class="ico" aria-hidden="true"><use href="#camera"/></svg>掃描料號</h2>
+      <button type="button" id="scanCancel" autofocus>取消</button>
+    </div>
+    <div id="scanPreview" aria-hidden="true">
+      <video id="scanVideo" playsinline muted autoplay></video>
+      <div id="scanFrame"></div>
+    </div>
+    <div class="scan-info">
+      <p id="scanStatus" role="status"></p>
+      <p>只讀取料號，儲位依匯入的庫存清單帶入。</p>
+      <button type="button" id="scanTorch" aria-pressed="false" hidden><svg class="ico" aria-hidden="true"><use href="#flash"/></svg>手電筒</button>
+    </div>
+  </dialog>
   <dialog id="calcDialog" role="dialog" aria-modal="true" aria-labelledby="calcTitle">
     <div class="calc-panel">
       <div class="section-head">

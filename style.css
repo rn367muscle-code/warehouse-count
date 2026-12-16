@@ -156,6 +156,9 @@ input { min-width: 0; color: var(--ink); outline: none }
   font-size: 17px;
 }
 input::placeholder { color: #83928c; font-size: 16px; opacity: 1 }
+#partNoWrap { gap: 0; padding-left: 12px }
+#partNoWrap > .ico { margin-right: 8px }
+#partNo { padding-right: 0 }
 .disclose { min-width: 46px; color: var(--muted); border: 0; padding: 0; background: transparent }
 input[aria-expanded="true"] + .disclose .ico { transform: rotate(180deg) }
 .options {
@@ -238,7 +241,7 @@ input[aria-expanded="true"] + .disclose .ico { transform: rotate(180deg) }
 #actualPreview { margin-left: auto; font-size: 14px; line-height: 20px; color: var(--green); font-weight: 650; overflow-wrap: anywhere }
 .actual-entry { padding-left: 10px; gap: 0 }
 #actual { padding-right: 4px }
-#openCalculator {
+#openCalculator, #scanPart {
   flex: 0 0 46px;
   align-self: stretch;
   min-height: 44px;
@@ -249,7 +252,8 @@ input[aria-expanded="true"] + .disclose .ico { transform: rotate(180deg) }
   background: #e5f3ea;
   color: var(--green);
 }
-#openCalculator:active { background: #cbe6d7 }
+#scanPart { flex-basis: auto; min-width: 46px; gap: 5px; padding-inline: 9px; white-space: nowrap }
+#openCalculator:active, #scanPart:active { background: #cbe6d7 }
 #openCalculator .ico { width: 24px; height: 24px }
 #actualError { grid-column: 1 / -1; color: var(--red); font-size: 15px }
 .totals {
@@ -325,6 +329,7 @@ main > .warning { margin-bottom: var(--gutter) }
   border-radius: 12px;
   width: max-content;
   max-width: 92%;
+  overflow-wrap: anywhere;
   text-align: center;
   box-shadow: 0 5px 18px #0d322e26;
   background: #173e33;
@@ -345,6 +350,63 @@ dialog::backdrop { background: #102e2566 }
 dialog .close { min-width: 44px; margin-right: -8px }
 .close .ico { width: 23px; height: 23px }
 dialog .section-head { margin-bottom: 5px }
+#scanDialog {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  margin: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  background: #0d241f;
+  color: white;
+  overscroll-behavior: contain;
+}
+#scanDialog .section-head, .scan-info {
+  margin: 0;
+  padding: 10px max(18px, env(safe-area-inset-right)) 10px max(18px, env(safe-area-inset-left));
+}
+#scanDialog button {
+  min-height: 44px;
+  color: white;
+  background: #ffffff12;
+  border-color: #ffffff66;
+}
+#scanDialog button:active, #scanTorch[aria-pressed="true"] { background: #c1f2da; color: #103c32 }
+#scanPreview {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #071511;
+}
+#scanVideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+#scanFrame {
+  position: relative;
+  width: min(76vw, 50vh, 420px);
+  width: min(76vw, 50dvh, 420px);
+  aspect-ratio: 1;
+  border: 3px solid #a2ffd1;
+  border-radius: 20px;
+  box-shadow: 0 0 0 100vmax #041b1580, 0 0 0 1px #0d241f80 inset;
+}
+.scan-info { text-align: center; padding-block: 18px; font-size: 14px; color: #bad5cc }
+#scanStatus { color: white; font-size: 17px; font-weight: 600; margin-bottom: 4px }
+#scanTorch { margin: 14px auto 0 }
+#scanPreview[hidden] + .scan-info { margin: auto; max-width: 26rem }
+#scanPreview[hidden] + .scan-info #scanStatus { color: #ffe0a8 }
+@media (max-height: 520px) {
+  .scan-info { display: flex; justify-content: center; gap: 12px; align-items: center; padding-block: 8px }
+  .scan-info p + p { display: none }
+  #scanTorch { margin: 0; flex-shrink: 0 }
+}
 #calcDialog {
   position: fixed;
   inset: auto 0 0;
@@ -415,6 +477,7 @@ td:last-child, th:last-child { text-align: right }
 }
 @media (max-width: 370px) {
   :root { --gutter: 10px; --pad: 14px }
+  #partNoWrap > .ico, #scanPart span { display: none }
   h1 { font-size: 18px }
   h2 { font-size: 17px; gap: 6px }
   .topbar { gap: 6px }

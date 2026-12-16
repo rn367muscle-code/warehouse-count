@@ -3,11 +3,12 @@
 const root = self.registration.scope;
 const prefix = "warehouse-count:" + encodeURIComponent(root) + ":";
 // 每次更新介面檔案時一併更改版本。舊分頁關閉後才啟用新版。
-const cacheName = prefix + "v6";
+const cacheName = prefix + "v7";
 const indexUrl = new URL("./index.html", root).href;
 const shell = new Set([
   indexUrl,
-  ...["./style.css", "./app.js", "./stock.js", "./lib/xlsx.full.min.js",
+  ...["./style.css", "./app.js", "./stock.js", "./scanner.js", "./lib/xlsx.full.min.js",
+    "./lib/zxing.min.js", "./lib/zxing.LICENSE.txt",
     "./manifest.webmanifest", "./icon.svg"].map(path => new URL(path, root).href)
 ]);
 
