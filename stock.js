@@ -220,7 +220,7 @@
     const metadata = /報表|清單|明細表|標題|列印|製表|印表|日期|時間|頁次|頁碼|頁數|第\d+頁|^(?:合計|總計|小計)$/;
     const names = row.map(cell => headerName(cell?.v));
     if (names.some(name => metadata.test(name) || headers.some(group => group.includes(name)))) return;
-    if (code(row[0]) && code(row[2]) && Number.isFinite(quantity(row[3]))) {
+    if (code(row[0]) && Number.isFinite(quantity(row[3]))) {
       return { data, start, cols: [0, 1, 2, 3], inferred: true };
     }
   }
@@ -270,14 +270,14 @@
       const warehouse = code(row[w]);
       const location = code(row[l]);
       const qty = quantity(row[q]);
-      if (!part || !location || !Number.isFinite(qty)) {
+      if (!part || !Number.isFinite(qty)) {
         skipped++;
         continue;
       }
       rows.push({ part, warehouse, location, qty });
     }
-    if (!rows.length) throw new Error('沒有可匯入的庫存資料，請檢查料號、儲位及庫存數量。');
-    if (skipped) warnings.push(`已略過 ${skipped} 筆缺少料號、儲位或數量無效的資料。`);
+    if (!rows.length) throw new Error('沒有可匯入的庫存資料，請檢查料號及庫存數量。');
+    if (skipped) warnings.push(`已略過 ${skipped} 筆缺少料號或庫存數量無效的資料。`);
     return { rows, warnings };
   }
 

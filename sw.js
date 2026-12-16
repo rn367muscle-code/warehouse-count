@@ -3,7 +3,7 @@
 const root = self.registration.scope;
 const prefix = "warehouse-count:" + encodeURIComponent(root) + ":";
 // 每次更新介面檔案時一併更改版本。舊分頁關閉後才啟用新版。
-const cacheName = prefix + "v5";
+const cacheName = prefix + "v6";
 const indexUrl = new URL("./index.html", root).href;
 const shell = new Set([
   indexUrl,

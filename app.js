@@ -5,6 +5,7 @@
   const { normalize } = StockImport;
   const partInput = $("partNo");
   const binInput = $("location");
+  const binPlaceholder = binInput.placeholder;
   const systemInput = $("systemQty");
   const actualInput = $("actual");
   const calculator = $("calcDialog");
@@ -23,6 +24,7 @@
   const tone = number => number < 0 ? "loss" : number > 0 ? "gain" : "";
   const flagMissing = "查無料號";
   const flagWrong = "儲位不符";
+  const locationLabel = location => location || "（無儲位）";
 
   let stock = null;
   let records = [];
@@ -283,12 +285,13 @@
 
   function displayStock() {
     const search = normalize($("search").value);
+    const blankLabel = normalize(locationLabel(""));
     const filtered = search ? stock.rows.filter(row =>
-      [row.part, row.warehouse, row.location].some(x => x.includes(search))) : stock.rows;
+      [row.part, row.warehouse, row.location || blankLabel].some(x => x.includes(search))) : stock.rows;
     $("stockRows").replaceChildren();
     for (const row of filtered.slice(0, stockLimit)) {
       const tr = el("tr");
-      for (const value of [row.part, row.warehouse, row.location, format(row.qty)]) tr.append(el("td", value));
+      for (const value of [row.part, row.warehouse, locationLabel(row.location), format(row.qty)]) tr.append(el("td", value));
       $("stockRows").append(tr);
     }
     $("results").textContent = `共 ${filtered.length} 筆`;
@@ -309,10 +312,18 @@
     displayStock();
   };
 
+  function countTarget() {
+    const part = normalize(partInput.value);
+    const location = normalize(binInput.value);
+    const locationRequired = !byPart.get(part)?.has("");
+    const ready = !!part && (!!location || !locationRequired);
+    return { part, location, locationRequired, ready };
+  }
+
   function matchStock(part, location) {
     const locations = byPart.get(part);
     const item = locations?.get(location);
-    const warehouses = byLocation.get(location)?.warehouses;
+    const warehouses = location ? byLocation.get(location)?.warehouses : null;
     // Only infer the warehouse for an exception if the bin identifies it uniquely.
     const warehouse = item ? Array.from(item.warehouses).join("、")
       : warehouses?.size === 1 ? warehouses.values().next().value : "";
@@ -441,8 +452,9 @@
         button.type = "button";
         button.value = bin;
         const qty = format(item.units / 1000);
-        button.append(el("span", bin), el("span", qty));
-        button.setAttribute("aria-label", `儲位 ${bin}，帳上數 ${qty}`);
+        const label = locationLabel(bin);
+        button.append(el("span", label), el("span", qty));
+        button.setAttribute("aria-label", `儲位 ${label}，帳上數 ${qty}`);
         button.onclick = () => {
           hideOptions();
           setLocation(bin);
@@ -457,10 +469,10 @@
   }
 
   function lookup(snapshot) {
-    const part = normalize(partInput.value);
-    const location = normalize(binInput.value);
+    const { part, location, locationRequired, ready } = countTarget();
     const { warehouse, flag, system } = snapshot ?? matchStock(part, location);
-    const ready = !!(part && location);
+    binInput.required = locationRequired;
+    binInput.placeholder = locationRequired ? binPlaceholder : locationLabel("");
     const result = readActual();
     const delta = ready && !result.error ? difference(result.value, system) : null;
     $("warehouse").textContent = ready && warehouse ? warehouse : "—";
@@ -518,7 +530,8 @@
     if (!index.size || (!expand && index.has(query))) return;
     const list = listFor(input);
     list.replaceChildren();
-    const preferred = isPart ? byLocation.get(normalize(binInput.value))?.parts
+    const bin = normalize(binInput.value);
+    const preferred = isPart ? bin && byLocation.get(bin)?.parts
       : byPart.get(normalize(partInput.value));
     const keys = new Set();
     for (const source of [preferred, index]) {
@@ -530,18 +543,18 @@
     }
     if (!keys.size) return;
     for (const key of keys) {
-      const button = el("button", key);
+      const button = el("button", isPart ? key : locationLabel(key));
       button.type = "button";
       button.id = list.id + "-" + list.childElementCount;
       button.setAttribute("role", "option");
       button.tabIndex = -1;
-      if (isPart) button.append(el("small", "儲位 " + Array.from(byPart.get(key).keys()).join("、")));
+      if (isPart) button.append(el("small", "儲位 " + Array.from(byPart.get(key).keys(), locationLabel).join("、")));
       button.onmousedown = event => event.preventDefault();
       button.onclick = () => {
         hideOptions();
         if (isPart) setPartNo(key);
         else setLocation(key);
-        if (partInput.value && binInput.value) actualInput.focus();
+        if (countTarget().ready) actualInput.focus();
         else if (!isPart) partInput.focus();
         else input.blur();
       };
@@ -558,8 +571,9 @@
 
   function chooseNext() {
     hideOptions();
-    if (!partInput.value) partInput.focus();
-    else if (!binInput.value) binInput.focus();
+    const { part, ready } = countTarget();
+    if (!part) partInput.focus();
+    else if (!ready) binInput.focus();
     else actualInput.focus();
   }
 
@@ -714,10 +728,9 @@
     event.preventDefault();
     if (saving || $("save").disabled) return;
     hideOptions();
-    const part = normalize(partInput.value);
-    const location = normalize(binInput.value);
+    const { part, location, ready } = countTarget();
     if (!part) return invalid(partInput, "請輸入料號。");
-    if (!location) return invalid(binInput, "請輸入儲位。");
+    if (!ready) return invalid(binInput, "請輸入儲位。");
     const actual = commitActual();
     if (actual === undefined) return actualInput.focus();
 
@@ -725,7 +738,7 @@
     const date = editing?.date || dayKey(now);
     const duplicate = records.some(r =>
       r.id !== editing?.id && r.date === date && r.part === part && r.location === location);
-    if (duplicate && !confirm(`「${part}」在儲位「${location}」於 ${date.replace(/-/g, "/")} 已登記過，仍要重複登記嗎？`)) return;
+    if (duplicate && !confirm(`「${part}」在儲位「${locationLabel(location)}」於 ${date.replace(/-/g, "/")} 已登記過，仍要重複登記嗎？`)) return;
     const { warehouse, system, flag } = matchStock(part, location);
     const record = {
       id: editing?.id || (globalThis.crypto?.randomUUID?.() || Date.now() + "-" + Math.random()),
@@ -745,7 +758,7 @@
   };
 
   async function removeRecord(record) {
-    if (!confirm(`確定要刪除「${record.part}」在儲位「${record.location}」的這筆紀錄嗎？`)) return;
+    if (!confirm(`確定要刪除「${record.part}」在儲位「${locationLabel(record.location)}」的這筆紀錄嗎？`)) return;
     if (!await saveRecords(records.filter(r => r.id !== record.id))) return;
     if (record.id === editing?.id) resetForm();
     renderRecords();
@@ -783,7 +796,7 @@
   function recordItem(record) {
     const item = el("li");
     const title = el("div", null, "record-title");
-    title.append(el("strong", record.part), el("span", record.location, "location-tag"));
+    title.append(el("strong", record.part), el("span", locationLabel(record.location), "location-tag"));
     if (record.flag) title.append(el("span", record.flag, "flag"));
     const numbers = el("div", null, "record-values");
     for (const [label, value, color] of [
