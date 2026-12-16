@@ -19,7 +19,7 @@
     <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.75"/></symbol>
     <symbol id="barcode" viewBox="0 0 24 24"><path d="M2.5 5v14M6 5v14m3-14v14m4-14v14m4-14v14m4-14v14"/></symbol>
-    <symbol id="number" viewBox="0 0 24 24"><path d="M10 3 6 21m12-18-4 18M4 8h17M3 16h17"/></symbol>
+    <symbol id="calculator" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 6h8M8 11h.1m3.9 0h.1m3.9 0h.1M8 14.5h.1m3.9 0h.1m3.9 0V18M8 18h.1m3.9 0h.1"/></symbol>
     <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m8 12 2.7 2.8L16.5 9"/></symbol>
     <symbol id="reset" viewBox="0 0 24 24"><path d="M3.5 4v6h6m-6 0a8.5 8.5 0 1 1 2 8"/></symbol>
     <symbol id="sheet" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM13 2v7h7M8.5 12l6 6m0-6-6 6"/></symbol>
@@ -134,12 +134,16 @@
               </div>
             </div>
             <div class="field">
-              <label for="actual">實際盤點數</label>
-              <div class="input-with-action">
-                <svg class="ico"><use href="#number"/></svg>
-                <input id="actual" type="text" inputmode="decimal" placeholder="輸入數量" required enterkeyhint="done">
+              <div class="actual-heading">
+                <label for="actual">實際盤點數</label>
+                <span id="actualPreview" role="status" hidden></span>
+              </div>
+              <div class="input-with-action actual-entry">
+                <input id="actual" type="text" inputmode="text" placeholder="數量或算式" required enterkeyhint="done" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="actualPreview actualError">
+                <button type="button" id="openCalculator" aria-label="開啟計算機" aria-haspopup="dialog" aria-controls="calcDialog"><svg class="ico" aria-hidden="true"><use href="#calculator"/></svg></button>
               </div>
             </div>
+            <p id="actualError" role="alert" hidden></p>
           </div>
           <div class="totals" aria-live="polite" aria-atomic="true">
             <div><span>倉庫</span><strong id="warehouse">—</strong></div>
@@ -194,6 +198,44 @@
       </section>
     </div>
   </main>
+  <dialog id="calcDialog" role="dialog" aria-modal="true" aria-labelledby="calcTitle">
+    <div class="calc-panel">
+      <div class="section-head">
+        <h2 id="calcTitle"><svg class="ico" aria-hidden="true"><use href="#calculator"/></svg>盤點計算機</h2>
+        <button type="button" class="plain close" aria-label="關閉計算機"><svg class="ico"><use href="#close"/></svg></button>
+      </div>
+      <div class="calc-display">
+        <input id="calcExpression" aria-label="實際盤點數算式" placeholder="0" inputmode="none" readonly autofocus>
+        <div id="calcPreview" role="status"></div>
+      </div>
+      <div class="calc-summary">
+        <span>系統帳上數 <b id="calcSystem"></b></span>
+        <span>盤盈虧 <b id="calcDiff"></b></span>
+      </div>
+      <div class="calc-keys">
+        <button type="button" class="danger" aria-label="清除全部">C</button>
+        <button type="button" aria-label="左括號">(</button>
+        <button type="button" aria-label="右括號">)</button>
+        <button type="button" class="operator" aria-label="除以">÷</button>
+        <button type="button">7</button>
+        <button type="button">8</button>
+        <button type="button">9</button>
+        <button type="button" class="operator" aria-label="乘以">×</button>
+        <button type="button">4</button>
+        <button type="button">5</button>
+        <button type="button">6</button>
+        <button type="button" class="operator" aria-label="減">−</button>
+        <button type="button">1</button>
+        <button type="button">2</button>
+        <button type="button">3</button>
+        <button type="button" class="operator" aria-label="加">+</button>
+        <button type="button">0</button>
+        <button type="button" aria-label="小數點">.</button>
+        <button type="button" aria-label="退格">⌫</button>
+        <button type="button" class="primary">確定</button>
+      </div>
+    </div>
+  </dialog>
   <dialog id="stockDialog" aria-labelledby="stockTitle">
     <div class="section-head">
       <h2 id="stockTitle">庫存清單</h2><button class="plain close" aria-label="關閉庫存清單"><svg class="ico"><use href="#close"/></svg></button>

@@ -226,11 +226,35 @@ input[aria-expanded="true"] + .disclose .ico { transform: rotate(180deg) }
 }
 #locationRows button[aria-pressed="true"] { background: #e0f3e9; color: var(--green) }
 #locationRows button[aria-pressed="true"]::before { border-color: currentColor; background: currentColor; box-shadow: inset 0 0 0 3px white }
-.quantities, .totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
-.quantities { gap: 12px }
+.quantities {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 6px 12px;
+  align-items: end;
+}
 .balance { background: var(--surface); border-color: var(--line); box-shadow: none }
 #systemQty { font-weight: 600; color: var(--pine) }
+.actual-heading { display: flex; align-items: center; flex-wrap: wrap; column-gap: 4px }
+#actualPreview { margin-left: auto; font-size: 14px; line-height: 20px; color: var(--green); font-weight: 650; overflow-wrap: anywhere }
+.actual-entry { padding-left: 10px; gap: 0 }
+#actual { padding-right: 4px }
+#openCalculator {
+  flex: 0 0 46px;
+  align-self: stretch;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid #cdded4;
+  border-radius: 0 9px 9px 0;
+  background: #e5f3ea;
+  color: var(--green);
+}
+#openCalculator:active { background: #cbe6d7 }
+#openCalculator .ico { width: 24px; height: 24px }
+#actualError { grid-column: 1 / -1; color: var(--red); font-size: 15px }
 .totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   border-radius: 11px;
   background: var(--surface);
   padding: 13px 0;
@@ -321,6 +345,40 @@ dialog::backdrop { background: #102e2566 }
 dialog .close { min-width: 44px; margin-right: -8px }
 .close .ico { width: 23px; height: 23px }
 dialog .section-head { margin-bottom: 5px }
+#calcDialog {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0 auto;
+  padding: 0;
+  width: min(100%, 416px);
+  max-width: 100%;
+  max-height: 100vh;
+  max-height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 20px 20px 0 0;
+}
+.calc-panel { padding: 10px 16px calc(14px + env(safe-area-inset-bottom)) }
+#calcTitle .ico { color: var(--green); width: 23px; height: 23px }
+.calc-display {
+  background: #eff6f1;
+  border: 1px solid #d8e7de;
+  border-radius: 12px;
+  padding: 7px 12px;
+  text-align: right;
+}
+#calcExpression { width: 100%; padding: 0; border: none; background: transparent; text-align: right; font-size: 24px; line-height: 32px }
+#calcExpression::placeholder { font-size: inherit; color: var(--muted) }
+.calc-display:focus-within { border-color: #32826a; box-shadow: 0 0 0 3px #22835c17 }
+#calcPreview { min-height: 24px; line-height: 24px; font-weight: 600; color: var(--green) }
+#calcPreview.loss { color: var(--red); font-size: 15px }
+.calc-summary { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 14px; padding: 10px 2px; overflow-wrap: anywhere }
+.calc-summary b { font-size: 16px; margin-left: 4px }
+.calc-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px }
+.calc-keys button { min-height: 48px; padding: 4px; font-size: 21px }
+.calc-keys .operator { background: #e5f3ea; color: var(--green); border-color: #c5ded0; font-size: 24px }
+.calc-keys .primary { font-size: 17px }
 #search, textarea { flex-shrink: 0; padding: 11px; color: var(--ink); margin-bottom: 10px }
 textarea { white-space: pre; overflow: auto; flex-shrink: 1 }
 .stock-list { margin-top: 10px; overflow: auto }

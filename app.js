@@ -7,6 +7,9 @@
   const binInput = $("location");
   const systemInput = $("systemQty");
   const actualInput = $("actual");
+  const calculator = $("calcDialog");
+  const calcButton = $("openCalculator");
+  const calcExpression = $("calcExpression");
   const dateSelect = $("scope");
   const pad = n => String(n).padStart(2, "0");
   const dayKey = (d = new Date()) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join("-");
@@ -270,11 +273,12 @@
     if (dialog.showModal) dialog.showModal();
     else dialog.setAttribute("open", "");
   }
+  function closeDialog(dialog) {
+    if (dialog.close) dialog.close();
+    else dialog.removeAttribute("open");
+  }
   document.querySelectorAll("dialog").forEach(dialog => {
-    dialog.querySelector(".close").onclick = () => {
-      if (dialog.close) dialog.close();
-      else dialog.removeAttribute("open");
-    };
+    dialog.querySelector(".close").onclick = () => closeDialog(dialog);
   });
 
   function displayStock() {
@@ -316,11 +320,112 @@
     return { warehouse, flag, system: item ? item.units / 1000 : 0 };
   }
 
-  function actualNumber() {
+  const quantityError = "請輸入大於或等於 0 的實際盤點數，最多 3 位小數。";
+  const unfinished = "算式尚未完成，請檢查";
+  const badFormula = "算式看不懂，請檢查";
+
+  // Keep decimal literals as exact fractions. Round only the final count,
+  // including when division or a half-thousandth is involved.
+  function calculate(text) {
+    if (text.length > 512) throw new RangeError("算式太長，請分段計算");
+    const tokens = text.replace(/[X×]/g, "*").replace(/÷/g, "/").replace(/−/g, "-")
+      .match(/\d+(?:\.\d*)?|\.\d+|\S/g);
+    let pos = 0;
+
+    function factor() {
+      const token = tokens[pos++];
+      if (token === undefined) throw new SyntaxError(unfinished);
+      if (token === "(") {
+        const value = expression();
+        if (tokens[pos] !== ")") throw new SyntaxError(pos === tokens.length ? unfinished : badFormula);
+        pos++;
+        return value;
+      }
+      if (!/\d/.test(token)) throw new SyntaxError(badFormula);
+      const [whole, fraction = ""] = token.split(".");
+      return [BigInt(whole + fraction), 10n ** BigInt(fraction.length)];
+    }
+
+    function term() {
+      let [n, d] = factor();
+      while (tokens[pos] === "*" || tokens[pos] === "/") {
+        const op = tokens[pos++];
+        const [a, b] = factor();
+        if (op === "/" && a === 0n) throw new RangeError("不能除以 0");
+        n *= op === "*" ? a : b;
+        d *= op === "*" ? b : a;
+      }
+      return [n, d];
+    }
+
+    function expression() {
+      const negative = tokens[pos] === "-";
+      if (negative) pos++;
+      let [n, d] = term();
+      if (negative) n = -n;
+      while (tokens[pos] === "+" || tokens[pos] === "-") {
+        const op = tokens[pos++];
+        const [a, b] = term();
+        n = n * b + (op === "+" ? a : -a) * d;
+        d *= b;
+      }
+      return [n, d];
+    }
+
+    let [n, d] = expression();
+    if (pos !== tokens.length) throw new SyntaxError(badFormula);
+    if (d < 0n) { n = -n; d = -d; }
+    if (n < 0n) throw new RangeError("實際盤點數不能是負數");
+    const units = (n * 1000n + d / 2n) / d;
+    if (units > Number.MAX_SAFE_INTEGER) throw new RangeError("實際盤點數過大，請檢查");
+    return Number(units) / 1000;
+  }
+
+  function readActual() {
     const text = normalize(actualInput.value);
-    if (!/^(?:\d+(?:\.\d{0,3})?|\.\d{1,3})$/.test(text)) return null;
-    const units = Number(text + "e3");
-    return Number.isSafeInteger(units) ? units / 1000 : null;
+    if (/^[\d.]*$/.test(text)) {
+      if (!/^(?:\d+(?:\.\d{0,3})?|\.\d{1,3})$/.test(text)) return { error: quantityError };
+      const units = Number(text + "e3");
+      return Number.isSafeInteger(units) ? { value: units / 1000 } : { error: quantityError };
+    }
+    try {
+      return { formula: true, value: calculate(text) };
+    } catch (error) {
+      return { formula: true, error: error.message };
+    }
+  }
+
+  function showActual(result, final = false) {
+    // A trailing operator or open parenthesis is normal during entry.
+    const showError = final || (result.formula && result.error !== unfinished);
+    const error = showError ? result.error : "";
+    const preview = result.formula && !result.error ? "= " + result.value : "";
+    message("actualPreview", preview);
+    message("actualError", error);
+    actualInput.setAttribute("aria-invalid", error ? "true" : "false");
+    if (!calculator.hasAttribute("open")) return;
+    calcExpression.value = actualInput.value;
+    calcExpression.setSelectionRange(actualInput.selectionStart, actualInput.selectionEnd);
+    if (calcExpression.selectionEnd === calcExpression.value.length) {
+      calcExpression.scrollLeft = calcExpression.scrollWidth;
+    }
+    $("calcPreview").textContent = error === quantityError ? "請輸入數量，最多 3 位小數" : error || preview;
+    $("calcPreview").classList.toggle("loss", !!error);
+    $("calcSystem").textContent = systemInput.value || "—";
+    $("calcDiff").textContent = $("diff").textContent;
+    $("calcDiff").className = $("diff").className;
+  }
+
+  function commitActual(onBlur = false) {
+    const result = readActual();
+    if (onBlur && !result.formula) return;
+    if (result.error) {
+      showActual(result, true);
+      return;
+    }
+    if (result.formula || calculator.hasAttribute("open")) actualInput.value = String(result.value);
+    showActual({ value: result.value });
+    return result.value;
   }
 
   function showLocations(choices, location) {
@@ -356,13 +461,14 @@
     const location = normalize(binInput.value);
     const { warehouse, flag, system } = snapshot ?? matchStock(part, location);
     const ready = !!(part && location);
-    const actual = actualNumber();
-    const delta = ready && actual !== null ? difference(actual, system) : null;
+    const result = readActual();
+    const delta = ready && !result.error ? difference(result.value, system) : null;
     $("warehouse").textContent = ready && warehouse ? warehouse : "—";
     systemInput.value = ready || flag === flagMissing ? format(system) : "";
     $("diff").textContent = delta === null ? "—" : signed(delta);
     $("diffLabel").textContent = delta > 0 ? "盤盈" : delta < 0 ? "盤虧" : "盤盈虧";
     $("diff").className = $("diffLabel").className = tone(delta);
+    showActual(result);
     message("flag", flag);
     message("formError");
     showLocations(byPart.get(part), location);
@@ -501,7 +607,60 @@
   }
   document.addEventListener("pointerdown", closeOutside);
   document.addEventListener("focusin", closeOutside);
+  let openingCalculator = false;
   actualInput.oninput = () => lookup();
+  actualInput.onblur = () => {
+    if (!openingCalculator) commitActual(true);
+  };
+  // A long preview can wrap. Keep the button in place until submit commits
+  // the value, including taps near the bottom edge of the button.
+  $("save").onpointerdown = event => {
+    if (document.activeElement === actualInput) event.preventDefault();
+  };
+
+  // Preserve the expression on the way in. Return focus to the button on
+  // close so the phone keyboard stays dismissed.
+  calcButton.onpointerdown = event => event.preventDefault();
+  calcButton.onclick = () => {
+    openingCalculator = true;
+    calcButton.focus({ preventScroll: true });
+    openingCalculator = false;
+    showDialog(calculator);
+    showActual(readActual());
+  };
+  calculator.onclick = event => {
+    if (event.target === calculator) closeDialog(calculator);
+  };
+
+  function pressKey(key) {
+    if (key === "確定") {
+      if (commitActual() !== undefined) closeDialog(calculator);
+      return;
+    }
+    let start = calcExpression.selectionStart;
+    const end = calcExpression.selectionEnd;
+    if (key === "C") {
+      actualInput.value = "";
+    } else {
+      if (key === "⌫" && start === end) start = Math.max(0, start - 1);
+      actualInput.setRangeText(key === "⌫" ? "" : key, start, end, "end");
+    }
+    lookup();
+  }
+
+  for (const button of calculator.querySelectorAll(".calc-keys button")) {
+    button.onclick = () => pressKey(button.textContent);
+  }
+  calculator.onkeydown = event => {
+    if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key;
+    if (key === "Escape") closeDialog(calculator);
+    else if (key === "=" || (key === "Enter" && event.target === calcExpression)) pressKey("確定");
+    else if (key === "Backspace") pressKey("⌫");
+    else if (/^[0-9.+*/()xX×÷−-]$/.test(key)) pressKey(key);
+    else return;
+    event.preventDefault();
+  };
 
   function resetForm() {
     hideOptions();
@@ -557,10 +716,10 @@
     hideOptions();
     const part = normalize(partInput.value);
     const location = normalize(binInput.value);
-    const actual = actualNumber();
     if (!part) return invalid(partInput, "請輸入料號。");
     if (!location) return invalid(binInput, "請輸入儲位。");
-    if (actual === null) return invalid(actualInput, "請輸入大於或等於 0 的實際盤點數，最多 3 位小數。");
+    const actual = commitActual();
+    if (actual === undefined) return actualInput.focus();
 
     const now = new Date();
     const date = editing?.date || dayKey(now);
