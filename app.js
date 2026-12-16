@@ -215,6 +215,7 @@
 
   function refreshStock() {
     indexStock();
+    issues.lookup();
     showImport();
     hideOptions();
     if (editing || (binInput.value && !autoLocation)) lookup();
@@ -392,12 +393,17 @@
     return Number(units) / 1000;
   }
 
+  function decimalQuantity(text) {
+    if (!/^(?:\d+(?:\.\d{0,3})?|\.\d{1,3})$/.test(text)) return NaN;
+    const units = Number(text + "e3");
+    return Number.isSafeInteger(units) ? units / 1000 : NaN;
+  }
+
   function readActual() {
     const text = normalize(actualInput.value);
     if (/^[\d.]*$/.test(text)) {
-      if (!/^(?:\d+(?:\.\d{0,3})?|\.\d{1,3})$/.test(text)) return { error: quantityError };
-      const units = Number(text + "e3");
-      return Number.isSafeInteger(units) ? { value: units / 1000 } : { error: quantityError };
+      const value = decimalQuantity(text);
+      return Number.isNaN(value) ? { error: quantityError } : { value };
     }
     try {
       return { formula: true, value: calculate(text) };
@@ -622,15 +628,17 @@
   document.addEventListener("pointerdown", closeOutside);
   document.addEventListener("focusin", closeOutside);
 
+  const issues = setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, difference, signed, tone, toast, copyTable, hasStock: () => !!stock });
   PartScanner.attach({
     byPart,
     open(dialog) {
       hideOptions();
-      $("scanPart").focus({ preventScroll: true });
+      $(issues.active() ? "issueScan" : "scanPart").focus({ preventScroll: true });
       showDialog(dialog);
     },
     close: closeDialog,
     onScan(part) {
+      if (issues.active()) return issues.scan(part);
       setPartNo(part);
       if (autoLocation) actualInput.focus();
       else if (!$("locationChoices").hidden) $("locationChoices").scrollIntoView({ block: "nearest" });
@@ -904,7 +912,10 @@
   $("copyRecords").onclick = async () => {
     refreshDay();
     if (!scopedRecords().length) return;
-    const text = exportTable().map(row => row.map(cell => String(cell).replace(/[\r\n\t]/g, " ")).join("\t")).join("\r\n");
+    await copyTable(exportTable());
+  };
+  async function copyTable(table) {
+    const text = table.map(row => row.map(cell => String(cell ?? "").replace(/[\r\n\t]/g, " ")).join("\t")).join("\r\n");
     let copied = false;
     try {
       if (navigator.clipboard?.writeText) {

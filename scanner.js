@@ -1,11 +1,11 @@
 (() => {
   "use strict";
 
-  function parsePartNo(payload, byPart) {
+  function parsePartNo(payload, byPart, strict = false) {
     const text = StockImport.normalize(payload);
     const fields = text.split("{");
     const part = fields[1]?.trim();
-    if (part) return part;
+    if (part || (strict && fields.length > 1)) return part || "";
 
     // A standalone code may be new to this stock list. For labelled text
     // such as "料號:ABC", require a match against the imported part numbers.
@@ -135,7 +135,9 @@
       }
     };
 
-    $("scanPart").onclick = async () => {
+    $("scanPart").onclick = $("issueScan").onclick = async event => {
+      const issue = event.currentTarget.id === "issueScan";
+      $("scanHint").textContent = issue ? "只讀取供單第 2 欄料號，忽略儲位。" : "只讀取料號，儲位依匯入的庫存清單帶入。";
       if (dialog.hasAttribute("open")) return;
       preview.hidden = false;
       status.textContent = "正在啟動相機…";
@@ -181,7 +183,7 @@
             return fail(cameraError(error));
           }
           if (payload === undefined) return;
-          const part = parsePartNo(payload, byPart);
+          const part = parsePartNo(payload, byPart, issue);
           if (!part) {
             status.textContent = "QR Code 內容無法辨識為料號";
             return;

@@ -550,3 +550,53 @@ td:last-child, th:last-child { text-align: right }
   #export:enabled:hover, #locationRows button:hover { background: #e0f1e6 }
   .plain.danger:hover { background: #fff2ee }
 }
+
+.modes { display:flex; gap:6px; margin-bottom:var(--gutter); background:#e4ece6; border-radius:13px; padding:4px }
+.modes button { flex:1; border:0; background:transparent }
+.modes [aria-pressed=true] { background:var(--pine); color:white }
+#issuePage, #orderDetail { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--gutter) }
+#issuePage .card { display:grid; gap:10px }
+#issuePage .card > *, #issueForm > *, .issueRow > * { min-width:0 }
+#outputName { grid-column:1/-1; overflow-wrap:anywhere }
+#issuePage .issueBar button { flex-shrink:0 }
+#saveState { min-width:0; overflow-wrap:anywhere }
+#issuePage h2 { flex-shrink:0 }
+.issueBar { display:flex; align-items:center; gap:8px; justify-content:space-between; min-width:0 }
+.issueBar input, #orders { min-width:0; flex:1 }
+#orders { appearance:auto; padding:6px }
+#issuePage input { display:block; width:100%; height:46px; padding:8px; border-radius:9px; border:1px solid #bccfc4; background:white }
+#issuePage input:focus { outline:2px solid var(--green) }
+#issuePage p, #saveState { font-size:14px; color:var(--muted) }
+#issueForm, .issueRow { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; gap:10px }
+#issueForm>div:first-child, #issueForm>button, .issueRow strong, .issueRow .lossNote { grid-column:1/-1 }
+.issuePartHead { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:4px }
+.issuePartHead label { margin:0 }
+#balance { font-weight:700; font-size:15px; color:#1f6b4a; overflow-wrap:anywhere }
+#balance:empty { display:none }
+#balance.loss { color: var(--red) }
+.issueRow { border-top:1px solid var(--line); padding:12px 0; align-items:center; overflow-wrap:anywhere }
+.issueRow small { display:block; color:var(--muted); font-weight:500 }
+.issueRow button { justify-self:end; min-width:44px }
+#issueOutput .issueBar { justify-content:flex-start; flex-wrap:wrap }
+#issueOutput table { table-layout:fixed; overflow-wrap:anywhere }
+#issueOutput th:first-child { width:34% }
+#issueOutput :is(td,th):not(:first-child) { text-align:right }
+#issueOutput :is(td,th) { padding-inline:2px }
+@media(min-width:800px) {
+  #issuePage>section { grid-template-columns:1fr 1fr; column-gap:24px }
+  #issuePage>section>:is(:first-child,p) { grid-column:1/-1 }
+  #issueForm { grid-template-columns:2fr 1fr 1fr auto }
+  #issueForm>div:first-child, #issueForm>button, .issueRow strong { grid-column:auto }
+  .issueRow { grid-template-columns:1.7fr repeat(3,minmax(0,1fr)) .85fr auto }
+  #issueOutput .issueBar { justify-self:end; grid-area:1/2 }
+  #issueOutput table { grid-column:1/-1 }
+}
+
+.orderSync { justify-content:flex-start; flex-wrap:wrap }
+.orderSync button { flex:1; min-width:120px }
+#orderSyncMsg { margin:0; font-size:14px; overflow-wrap:anywhere }
+#orderSyncMsg:empty { display:none }
+#orderSyncMsg.error { color: var(--red) }
+#dupDialog { max-width:420px }
+.dupActions { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end }
+.dupActions button { min-width:88px; min-height:44px }
