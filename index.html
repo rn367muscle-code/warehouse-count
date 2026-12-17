@@ -105,7 +105,8 @@
 
     <nav class="modes" aria-label="作業切換">
       <button id="countTab" aria-pressed="true" aria-controls="countPage">盤點</button>
-      <button id="issueTab" aria-pressed="false" aria-controls="issuePage">發料盤損</button>
+      <button id="issueTab" aria-pressed="false" aria-controls="issuePage">發料</button>
+      <button id="returnTab" aria-pressed="false" aria-controls="returnPage">回料盤損</button>
     </nav>
     <div class="workspace" id="countPage">
       <section class="card count-card" aria-labelledby="countTitle">
@@ -208,72 +209,63 @@
         <button class="plain danger" id="clearAll" hidden><svg class="ico"><use href="#trash"/></svg>清除全部紀錄</button>
       </section>
     </div>
+    <span id="saveState" role="status" hidden></span>
     <div id="issuePage" hidden>
-      <section class="card">
-        <div class="issueBar"><h2>發料盤損追蹤</h2><span id="saveState" role="status"></span></div>
-        <div class="issueBar">
-          <select id="orders" aria-label="已存供單"></select>
-          <button id="renameOrder">改名</button><button id="deleteOrder" class="plain danger">刪除供單</button>
-        </div>
-        <form class="issueBar" id="newOrder" novalidate>
-          <input id="orderName" maxlength="80" placeholder="供單名稱或編號" aria-label="供單名稱或編號" required>
-          <button class="primary">新建供單</button>
+      <section class="card" id="batchSetup">
+        <h2><span class="step">1</span>供單建置</h2>
+        <form class="issueBar" id="newOrder">
+          <input id="orderName" maxlength="80" placeholder="供單號" aria-label="供單號" required>
+          <button>加入供單號</button>
         </form>
-        <div class="issueBar orderSync">
-          <button type="button" id="exportOrder">匯出供單</button>
-          <button type="button" id="importOrder">匯入供單</button>
-          <input type="file" id="orderFile" accept=".json,application/json" hidden>
-        </div>
-        <p id="orderSyncMsg" role="status" aria-live="polite"></p>
-        <p>供單只存於此瀏覽器。要用手機和電腦同步時，用「匯出供單」存成檔案，再到另一台「匯入供單」。</p>
+        <div id="numbers"></div>
+        <button id="finishSetup" class="primary" disabled>完成供單建置</button>
       </section>
       <div id="orderDetail" hidden>
         <section class="card">
-          <h2><span class="step">2</span>登記發料</h2>
-          <p>系統帳上庫存數合計同料號所有儲位，含空白儲位。掃描供單只讀取料號。</p>
-          <div class="modes" role="group" aria-label="發料步驟">
-            <button id="step1Btn" aria-pressed="true">步驟1 預登記</button>
-            <button id="step2Btn" aria-pressed="false">步驟2 實領</button>
-          </div>
+          <h2><span class="step">2</span>掃實體供單 QR</h2>
+          <strong id="outputName"></strong>
           <form id="issueForm" novalidate>
-            <div><label for="issuePart">料號</label><span class="issueBar"><input id="issuePart" autocomplete="off" required><button type="button" id="issueScan"><svg class="ico"><use href="#camera"/></svg>掃描</button></span></div>
-            <div class="balanceField"><span id="balanceLabel">帳上數</span><span id="balance" role="status" aria-labelledby="balanceLabel" aria-live="polite"></span></div>
-            <label>實際發料量<input id="issued" inputmode="decimal" required></label>
-            <label>應發量（選填）<input id="planned" inputmode="decimal"></label>
-            <div id="issueWarn" role="alert" hidden></div>
-            <button class="primary">加入預登記</button>
+            <label for="issuePart">料號</label>
+            <div class="issueBar">
+              <input id="issuePart" autocomplete="off" required>
+              <button type="button" id="issueScan"><svg class="ico"><use href="#camera"/></svg>掃描</button>
+              <button class="primary">加入料號</button>
+            </div>
           </form>
-          <button id="finishPreBtn">完成預登記，開始實領</button>
-        </section>
-        <section class="card">
-          <div class="issueBar"><h2><span class="step">3</span>發料與回料明細</h2><b id="issueCount"></b></div>
-          <p>發料當下差異＝實際發料量 − 系統帳上庫存數</p>
-          <p>盤盈盤損＝應發量 −（實際發料量 − 回料量）。負數（紅色）為盤損，正數為盤盈。未回料請留空，確認無回料請填 0。</p>
+          <p id="stockHint"></p>
           <div class="issueBar">
             <b id="orderProgress" role="status"></b>
             <button id="finishOrderBtn">完成供單</button>
           </div>
+          <button id="newBatch" class="primary" hidden>建立新供單</button>
           <div id="unfinishedPrompt" role="alert" hidden></div>
           <div id="issueRows"></div>
         </section>
         <section class="card" id="issueOutput">
-          <h2>供單輸出</h2>
-          <p id="outputName"></p>
-          <div class="issueBar"><button id="copyIssue">複製到剪貼簿</button><button class="primary" id="exportIssue">匯出 Excel</button></div>
-          <table><thead></thead><tbody></tbody></table>
+          <h2>發料明細輸出</h2>
+          <div class="issueBar orderSync"><button id="copyIssue">複製到剪貼簿</button><button class="primary" id="exportIssue">匯出 Excel</button></div>
         </section>
       </div>
     </div>
-  </main>
-  <dialog id="dupDialog" role="dialog" aria-labelledby="dupTitle" aria-describedby="dupText">
-    <h2 id="dupTitle">已有相同編號的供單</h2>
-    <p id="dupText"></p>
-    <div class="dupActions">
-      <button type="button" id="dupOverwrite" class="primary">覆蓋</button>
-      <button type="button" id="dupCopy">另存一份</button>
-      <button type="button" id="dupCancel" class="plain">取消</button>
+    <div id="returnPage" hidden>
+      <section class="card">
+        <h2>回料盤損</h2>
+        <select id="returnOrders" aria-label="已發料工單"></select>
+        <button id="loadReturn" class="primary">帶出已發料工單</button>
+        <p id="returnMessage" role="status"></p>
+      </section>
+      <section class="card" id="returnDetail" hidden>
+        <h2 id="returnName"></h2>
+        <p>盤盈盤損＝應發量 −（實發量 − 回料量）。負數（紅色）為盤損，正數為盤盈。未回料請留空，確認無回料請填 0。</p>
+        <div id="returnRows"></div>
+      </section>
+      <section class="card" id="returnOutput" hidden>
+        <h2>回料盤損明細輸出</h2>
+        <div class="issueBar orderSync"><button id="copyReturn">複製到剪貼簿</button><button class="primary" id="exportReturn">匯出 Excel</button></div>
+        <table><thead></thead><tbody></tbody></table>
+      </section>
     </div>
-  </dialog>
+  </main>
   <dialog id="scanDialog" role="dialog" aria-modal="true" aria-labelledby="scanTitle" aria-describedby="scanStatus">
     <div class="section-head">
       <h2 id="scanTitle"><svg class="ico" aria-hidden="true"><use href="#camera"/></svg>掃描料號</h2>
