@@ -211,18 +211,44 @@
     </div>
     <span id="saveState" role="status" hidden></span>
     <div id="issuePage" hidden>
-      <section class="card" id="batchSetup">
-        <h2><span class="step">1</span>供單建置</h2>
-        <form class="issueBar" id="newOrder">
-          <input id="orderName" maxlength="80" placeholder="供單號" aria-label="供單號" required>
-          <button>加入供單號</button>
-        </form>
-        <div id="numbers"></div>
-        <button id="finishSetup" class="primary" disabled>完成供單建置</button>
+      <div class="issueBar batchActions">
+        <button id="newBatch" class="primary">新增工單</button>
+        <button id="clearDetail" class="danger" disabled>清除工單明細</button>
+      </div>
+      <section class="card">
+        <div class="issueBar">
+          <h2><span class="step">1</span>工單明細（選填）</h2>
+          <input hidden type="file" id="detailFile" accept=".xlsx,.xls,.csv,.htm,.html">
+          <button id="importDetail">匯入工單明細</button>
+        </div>
+        <p id="detailHint">沒有 ERP 明細？直接在下方加入料號。</p>
+        <div id="importError" role="alert" class="loss" hidden></div>
       </section>
-      <div id="orderDetail" hidden>
+      <dialog id="workDetails" aria-labelledby="detailTitle">
+        <h2 id="detailTitle"></h2>
+        <div id="detailList"></div>
+        <form method="dialog"><button class="primary">關閉</button></form>
+      </dialog>
+      <dialog id="duplicateDialog" aria-labelledby="duplicateTitle" aria-describedby="duplicateNumbers">
+        <h2 id="duplicateTitle">以下工單號先前已發過料：</h2>
+        <div id="duplicateNumbers"></div>
+        <div>確定要再次匯入嗎？</div>
+        <form method="dialog" class="issueBar batchActions">
+          <button value="cancel" autofocus>取消</button>
+          <button value="import" class="primary">確定</button>
+        </form>
+      </dialog>
+      <dialog id="finishDialog" aria-labelledby="finishTitle">
+        <h2 id="finishTitle">確認完成發料</h2>
+        <div id="finishSummary"></div>
+        <div class="issueBar batchActions">
+          <button id="revise" autofocus>返回修改</button>
+          <button id="completeIssue" class="primary">仍要完成</button>
+        </div>
+      </dialog>
+      <div id="orderDetail">
         <section class="card">
-          <h2><span class="step">2</span>掃實體供單 QR</h2>
+          <h2><span class="step">2</span>發料登記</h2>
           <strong id="outputName"></strong>
           <form id="issueForm" novalidate>
             <label for="issuePart">料號</label>
@@ -235,9 +261,8 @@
           <p id="stockHint"></p>
           <div class="issueBar">
             <b id="orderProgress" role="status"></b>
-            <button id="finishOrderBtn">完成供單</button>
+            <button id="finishOrderBtn">完成發料</button>
           </div>
-          <button id="newBatch" class="primary" hidden>建立新供單</button>
           <div id="unfinishedPrompt" role="alert" hidden></div>
           <div id="issueRows"></div>
         </section>

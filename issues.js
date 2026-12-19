@@ -6,7 +6,7 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
   const form = $("issueForm");
   const picker = $("returnOrders");
   let loaded;
-  let data = { orders: [], index: 0, draft: [] };
+  let data = { orders: [], index: -1 };
   let snapshot;
   const current = () => data.orders[data.index];
   const unfinished = () => current() && !current().completed ? data.index :
@@ -28,7 +28,7 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
   function save() {
     try {
       if (localStorage.getItem(key) !== snapshot) {
-        $("saveState").textContent = "供單已在其他視窗變更，尚未儲存。請先複製明細再重新整理。";
+        $("saveState").textContent = "工單已在其他視窗變更，尚未儲存。請先複製明細再重新整理。";
         return;
       }
       const next = JSON.stringify(data);
@@ -40,80 +40,190 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
     }
   }
 
-  function uniqueName(name) {
-    if (data.orders.some(order => order.name === name)) {
-      toast("已有相同名稱的供單。");
-      return false;
+  const normalize = StockImport.normalize;
+  const headers = ["工單", "材料料號", "列印數量", "庫存數量", "主要庫存儲位"];
+  const heading = value => normalize(value).replace(/[\s*:]/g, "");
+
+  function* sheets(bytes) {
+    const binary = (bytes[0] === 0x50 && bytes[1] === 0x4b) ||
+      (bytes[0] === 0xd0 && bytes[1] === 0xcf);
+    const encodings = bytes[0] === 0xff && bytes[1] === 0xfe ? ["utf-16le"] :
+      bytes[0] === 0xfe && bytes[1] === 0xff ? ["utf-16be"] : ["utf-8", "big5"];
+    for (const encoding of binary ? [null, 950] : encodings) {
+      let book;
+      try {
+        let input = bytes;
+        if (!binary) {
+          input = new TextDecoder(encoding, { fatal: encoding === "utf-8" }).decode(bytes);
+          if (/<frameset\b|Excel Workbook Frameset|<x:WorksheetSource/i.test(input)) {
+            input = input.replace(/<\/?noframes\b[^>]*>/gi, "");
+            if (!/<tr\b/i.test(input)) {
+              const sheet = input.match(/sheet\d+\.html?/i)?.[0] || "sheet001.htm";
+              yield { shell: "這是 Excel 網頁外殼，請選擇旁邊資料夾中的 " + sheet + "，或用 Excel 另存為 .xlsx 再匯入。" };
+              return;
+            }
+          }
+          if (/<tr\b/i.test(input)) {
+            const start = input.search(/<table\b/i);
+            input = start < 0 ? "<table>" + input + "</table>" : input.slice(start);
+          }
+        }
+        book = XLSX.read(input, { type: binary ? "array" : "string", raw: true,
+          cellFormula: false, cellHTML: false, ...(encoding === 950 ? { codepage: 950 } : {}) });
+      } catch { continue; }
+      const preferred = name => heading(name) === "工單明細";
+      for (const name of book.SheetNames.sort((a,b) => preferred(b) - preferred(a))) {
+        yield { rows: XLSX.utils.sheet_to_json(book.Sheets[name], { header: 1, defval: "" }) };
+      }
     }
-    return true;
   }
 
-  function renderDraft() {
-    $("finishSetup").disabled = !data.draft.length;
-    $("numbers").replaceChildren();
-    data.draft.forEach((number, index) => {
-      const line = el("div", null, "issueBar");
-      const remove = el("button", "移除", "plain danger");
-      remove.onclick = () => {
-        data.draft.splice(index, 1);
-        renderDraft();
-        save();
-      };
-      line.append(el("strong", number), remove);
-      $("numbers").append(line);
-    });
+  function parseDetail(bytes) {
+    for (const { rows, shell } of sheets(bytes)) {
+      if (shell) throw Error(shell);
+      for (const [index, row] of rows.entries()) {
+        const names = row.map(heading);
+        const cols = headers.map(name => names.indexOf(name));
+        if (cols.includes(-1)) continue;
+        return mergeDetail(rows.slice(index + 1), cols);
+      }
+    }
+    throw Error("找不到工單明細必要欄位，請確認同一列包含：" + headers.join("、"));
   }
-  $("newOrder").onsubmit = event => {
-    event.preventDefault();
-    const value = $("orderName").value.trim();
-    if (!value || value.length > 80) return toast("請輸入 1 至 80 字的供單號。");
-    data.draft.push(value);
-    $("orderName").value = "";
-    renderDraft();
-    save();
-    $("orderName").focus();
+
+  function mergeDetail(records, cols) {
+    const numbers = new Set(), parts = new Map();
+    function units(value, code) {
+      if (!value) return null;
+      if (!/^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)$/.test(value))
+        throw Error(code + " 的數量格式錯誤。");
+      const n = Math.round(Number(value.replace(/,/g, "") + "e3"));
+      if (!Number.isSafeInteger(n)) throw Error(code + " 的數量超出範圍。");
+      return n;
+    }
+    for (const record of records) {
+      const [number, code, plan, stock, bin] = cols.map(i => normalize(record[i]));
+      if (!code) continue;
+      if (number) numbers.add(number);
+      if (!parts.has(code)) parts.set(code, { bins: new Set(), totals: new Map(), system: null });
+      const item = parts.get(code);
+      if (item.system == null && stock) item.system = units(stock, code) / 1000;
+      if (bin) item.bins.add(bin);
+      item.totals.set(number, (item.totals.get(number) || 0) + (units(plan, code) ?? 0));
+    }
+    if (!parts.size) throw Error("工單明細中沒有材料料號。");
+    const rows = Array.from(parts, ([part, { bins, totals, system }]) => ({
+      part, system, location: [...bins].join("、"), actual: null, returned: null,
+      plan: [...totals.values()].reduce((a,b) => a+b, 0) / 1000,
+      details: Array.from(totals, ([number, qty]) => ({ number, plan: qty / 1000 }))
+    }));
+    const name = (numbers.values().next().value || "工單明細") + (numbers.size > 1 ? " 等" + numbers.size + "張" : "");
+    return { name, numbers: [...numbers], rows, imported: true };
+  }
+
+  function replaceBatch(order) {
+    if (current() && !current().completed) data.orders.splice(data.index, 1);
+    if (order) {
+      const base = order.name;
+      let suffix = 1;
+      while (data.orders.some(o => o.name === order.name)) order.name = base + " (" + ++suffix + ")";
+      data.orders.unshift({ completed: false, ...order });
+    }
+    openOrder(order ? 0 : -1);
+  }
+  function canReplace() {
+    const order = current();
+    return !order || order.completed || (!order.rows.length && !order.imported) ||
+      confirm("目前工單尚未完成，確定清除並開始新工單？");
+  }
+  $("newBatch").onclick = () => { if (canReplace()) replaceBatch(); };
+  $("clearDetail").onclick = () => {
+    if (confirm("確定清除目前匯入的工單明細並回到手動發料？")) replaceBatch();
   };
-  $("finishSetup").onclick = () => {
-    const name = data.draft.join(" + ");
-    if (!name || !uniqueName(name)) return;
-    data.orders.unshift({ name, numbers: data.draft, step: 2, rows: [], completed: false });
-    data.draft = [];
-    $("orderName").value = "";
-    openOrder(0);
-    part.focus();
-  };
-  $("newBatch").onclick = () => {
-    openOrder(-1);
-    $("orderName").focus();
+  $("importDetail").onclick = () => $("detailFile").click();
+  async function confirmDuplicates(order) {
+    const known = new Set();
+    for (const existing of data.orders) {
+      for (const number of existing.numbers) known.add(normalize(number));
+      if (!existing.imported) known.add(normalize(existing.name));
+    }
+    const duplicates = order.numbers.filter(number => known.has(number));
+    if (!duplicates.length) return true;
+
+    const dialog = $("duplicateDialog");
+    $("duplicateNumbers").textContent = duplicates.slice(0, 5).join("、") +
+      (duplicates.length > 5 ? "…（共 " + duplicates.length + " 張）" : "");
+    dialog.returnValue = "";
+    dialog.showModal();
+    await new Promise(resolve => dialog.addEventListener("close", resolve, { once: true }));
+    return dialog.returnValue === "import";
+  }
+
+  $("detailFile").onchange = async event => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    $("importError").hidden = true;
+    try {
+      const order = parseDetail(new Uint8Array(await file.arrayBuffer()));
+      if (await confirmDuplicates(order) && canReplace()) replaceBatch(order);
+    } catch (error) {
+      $("importError").textContent = "匯入失敗：" + error.message;
+      $("importError").hidden = false;
+    }
   };
 
   function openOrder(index, persist = true) {
     data.index = index;
     if (persist) save();
     const order = current();
-    $("orderDetail").hidden = !order;
-    $("batchSetup").hidden = !!order;
     $("outputName").textContent = order?.name ?? "";
+    $("clearDetail").disabled = !order?.imported;
+    $("detailHint").textContent = order?.imported ? "已合併為 " + order.rows.length + " 筆料號。" : "沒有 ERP 明細？直接在下方加入料號。";
+    $("importError").hidden = $("unfinishedPrompt").hidden = true;
     form.reset();
-    renderDraft();
+    lookup();
     renderRows();
   }
 
   function lookup() {
-    $("stockHint").textContent = hasStock() ? "帳數包含所有儲位，含空白儲位。" : "尚未匯入庫存清單，請先到盤點頁匯入。";
+    $("stockHint").textContent = current()?.imported ? "掃描或輸入料號，跳至該筆實發量。" :
+      hasStock() ? "帳數包含所有儲位，含空白儲位。" : "可至盤點頁匯入庫存清單，自動帶入帳數與儲位。";
   }
+  let highlightTimer;
   function register(value) {
-    const code = StockImport.normalize(value);
+    const code = normalize(value);
     if (!code) return toast("請輸入料號。");
-    const bins = byPart.get(code);
-    const system = bins ? Array.from(bins.values()).reduce((sum, bin) => sum + bin.units, 0) / 1000 : null;
-    const order = current();
-    order.rows.push({ part: code, system, actual: null, plan: null, returned: null });
-    order.completed = false;
-    save();
     form.reset();
-    renderRows();
-    part.focus();
+    $("unfinishedPrompt").hidden = true;
+    if (current()?.completed) return toast("發料已完成，請先新增工單。");
+    if (!current()) {
+      replaceBatch({ name: "手動發料 " + new Date().toLocaleString("zh-TW"), numbers: [], rows: [] });
+    }
+    const order = current();
+    let index = order.rows.findIndex(row => row.part === code);
+    if (index < 0) {
+      if (order.imported) {
+        $("unfinishedPrompt").textContent = "此料號不在目前工單明細中";
+        $("unfinishedPrompt").hidden = false;
+        $("unfinishedPrompt").scrollIntoView({ block: "nearest" });
+        return;
+      }
+      const bins = byPart.get(code);
+      const system = bins ? [...bins.values()].reduce((sum, bin) => sum + bin.units, 0) / 1000 : null;
+      const location = bins ? [...bins.keys()].filter(Boolean).join("、") : "";
+      index = order.rows.length;
+      order.rows.push({ part: code, system, location, actual: null, plan: null, returned: null });
+      save();
+      renderRows();
+    }
+    const line = $("issueRows").children[index];
+    clearTimeout(highlightTimer);
+    $("issueRows").querySelector(".located")?.classList.remove("located");
+    line.classList.add("located");
+    line.querySelector("label:last-child input").focus();
+    line.scrollIntoView({ block: "center" });
+    highlightTimer = setTimeout(() => line.classList.remove("located"), 1800);
   }
   form.onsubmit = event => {
     event.preventDefault();
@@ -124,26 +234,32 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
     const order = current();
     const rows = order?.rows ?? [];
     const done = rows.filter(row => row.actual != null).length;
-    $("unfinishedPrompt").hidden = true;
-    $("orderProgress").textContent = "已完成 " + done + " / " + rows.length + " 筆" +
-      (order?.completed ? "，供單已完成" : "");
+    $("orderProgress").textContent = (order?.completed ? "發料已完成，" : "") +
+      "已填實發量 " + done + " / " + rows.length + " 筆";
     $("finishOrderBtn").disabled = !rows.length || !!order?.completed;
     $("copyIssue").disabled = $("exportIssue").disabled = !rows.length;
-    $("newBatch").hidden = !order?.completed;
   }
+  const insufficient = row => row.system != null &&
+    [row.plan, row.actual].some(value => value != null && value > row.system);
   $("finishOrderBtn").onclick = () => {
-    const order = current();
-    if (!order.rows.length) return;
-    const pending = order.rows.filter(row => row.actual == null);
-    if (pending.length) {
-      $("unfinishedPrompt").textContent = "未完成：還有 " + pending.length +
-        " 筆未填實發量，料號：" + pending.map(row => row.part).join("、");
-      $("unfinishedPrompt").hidden = false;
-      return;
-    }
-    order.completed = true;
+    const rows = current()?.rows;
+    if (!rows?.length) return;
+    const pending = rows.filter(row => row.actual == null);
+    const shortages = rows.filter(insufficient);
+    const codes = list => list.map(row => row.part).join("、");
+    $("finishSummary").replaceChildren(
+      el("div", "未完成筆數：" + pending.length + (pending.length ? "（" + codes(pending) + "）" : "")),
+      el("div", shortages.length ? "庫存不足：" + codes(shortages) : "庫存全數足夠", shortages.length ? "loss" : "")
+    );
+    $("finishDialog").showModal();
+  };
+  $("revise").onclick = () => $("finishDialog").close();
+  $("completeIssue").onclick = () => {
+    $("finishDialog").close();
+    $("unfinishedPrompt").hidden = true;
+    current().completed = true;
     save();
-    progress();
+    renderRows();
   };
 
   function quantityField(row, field, title, onChange = progress) {
@@ -158,7 +274,6 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
       input.setCustomValidity(invalid ? "請輸入大於或等於 0 的數量，最多 3 位小數。" : "");
       if (invalid) return;
       row[field] = value;
-      if (field === "actual" && value == null) current().completed = false;
       onChange();
       save();
     };
@@ -170,6 +285,21 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
     label.append(input);
     return label;
   }
+  function locationInfo(row) {
+    const locations = new Set((row.location || "").split("、").map(normalize).filter(Boolean));
+    const label = locations.size ? "儲位 " + [...locations].join("、") : "";
+    if (!hasStock()) return { label };
+    const bins = byPart.get(row.part);
+    if (!bins) return { label, hint: "盤點清單無此料號" };
+    const stock = [...new Set([...bins.keys()].map(normalize).filter(Boolean))];
+    if (!stock.length) return { label };
+    if (!locations.size) return { label: "儲位 " + stock.join("、") };
+    const extras = stock.filter(bin => !locations.has(bin));
+    if (!extras.length) return { label };
+    const prefix = extras.length === stock.length ? "盤點清單儲位：" : "清單另有儲位：";
+    return { label, hint: prefix + extras.join("、") };
+  }
+
   function renderRows() {
     const rows = current()?.rows ?? [];
     $("issueRows").replaceChildren();
@@ -182,16 +312,50 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
       remove.onclick = () => {
         if (!confirm("確定移除「" + row.part + "」這筆明細？")) return;
         rows.splice(rows.indexOf(row), 1);
-        if (!rows.length) current().completed = false;
+        if (!rows.length) return replaceBatch();
         save();
         renderRows();
       };
-      header.append(el("strong", row.part), remove);
+      header.append(el("strong", row.part));
+      const { label, hint } = locationInfo(row);
+      if (label) header.append(el("small", label));
+      const badge = el("span", "庫存不足", "shortage");
+      header.append(badge);
+      if (row.details) {
+        const tag = el("button", row.details.length + "張");
+        tag.onclick = () => {
+          $("detailTitle").textContent = row.part;
+          const list = $("detailList");
+          list.replaceChildren();
+          let total = 0;
+          for (const detail of row.details) {
+            total += milli(detail.plan);
+            const item = el("div", null, "issueBar");
+            item.append(el("strong", detail.number || "未填工單號"), el("span", "應發量 " + detail.plan));
+            list.append(item);
+          }
+          list.append(el("div", "總計應發量 " + total / 1000));
+          $("workDetails").showModal();
+        };
+        header.append(tag);
+      } else if (!current().completed) header.append(remove);
+      function updateStock() {
+        badge.hidden = !insufficient(row);
+        line.classList.toggle("insufficient", !badge.hidden);
+      }
+      function changed() {
+        updateStock();
+        progress();
+      }
+      updateStock();
       const fields = el("div", null, "quantities");
       const system = el("div", "帳數");
       system.append(el("span", row.system ?? "查無此料號", row.system == null ? "balance loss" : "balance"));
-      fields.append(system, quantityField(row, "plan", "應發量"), quantityField(row, "actual", "實發量"));
-      line.append(header, fields);
+      fields.append(system, quantityField(row, "plan", "應發量", changed), quantityField(row, "actual", "實發量", changed));
+      if (current().completed) fields.querySelectorAll("input").forEach(input => input.readOnly = true);
+      line.append(header);
+      if (hint) line.append(el("div", hint, "locationHint"));
+      line.append(fields);
       $("issueRows").append(line);
     }
   }
@@ -218,7 +382,7 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
     const orders = data.orders.filter(order => order.completed === true);
     picker.replaceChildren(...orders.map(order => new Option(order.name, order.name)));
     picker.hidden = !orders.length;
-    $("returnMessage").textContent = orders.length ? "" : "尚無已完成的已發料工單，請先在發料頁完成供單。";
+    $("returnMessage").textContent = orders.length ? "" : "尚無已完成的已發料工單，請先在發料頁完成發料。";
     if (orders.includes(loaded)) {
       picker.value = loaded.name;
       renderReturn();
@@ -250,7 +414,7 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
       const system = el("div", "帳數");
       system.append(el("span", row.system ?? "查無此料號", "balance"));
       const actual = el("div", "實發量");
-      actual.append(el("span", row.actual, "balance"));
+      actual.append(el("span", row.actual ?? "—", "balance"));
       const amount = el("div", "盤盈盤損");
       const total = el("b");
       amount.append(total);
@@ -259,7 +423,7 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
         const value = result(row);
         total.textContent = value == null ? "—" : signed(value);
         total.className = value < 0 ? "loss" : "";
-        note.textContent = row.returned > row.actual ? "回料量大於發料量，請核對。" : "";
+        note.textContent = row.actual != null && row.returned > row.actual ? "回料量大於發料量，請核對。" : "";
         note.hidden = !note.textContent;
       }
       function changed() {
@@ -301,7 +465,6 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
     if (snapshot) {
       const saved = JSON.parse(snapshot);
       if (!Array.isArray(saved.orders) || !saved.orders.every(order => Array.isArray(order.rows))) throw Error();
-      saved.draft ??= [];
       for (const order of saved.orders) {
         order.numbers ??= [order.name];
         order.step = 2;
@@ -310,9 +473,8 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
     }
   } catch {
     snapshot = undefined;
-    $("saveState").textContent = "無法讀取本機供單，請檢查瀏覽器儲存設定。";
+    $("saveState").textContent = "無法讀取本機工單，請檢查瀏覽器儲存設定。";
   }
-  lookup();
   openOrder(unfinished(), false);
   return {
     active: () => !$("issuePage").hidden,
