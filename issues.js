@@ -182,13 +182,15 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
     $("detailHint").textContent = order?.imported ? "已合併為 " + order.rows.length + " 筆料號。" : "沒有 ERP 明細？直接在下方加入料號。";
     $("importError").hidden = $("unfinishedPrompt").hidden = true;
     form.reset();
-    lookup();
     renderRows();
   }
 
   function lookup() {
+    $("issueStockLink").textContent = hasStock()
+      ? "已連動盤點庫存清單（可用於儲位比對與查帳數）"
+      : "尚未匯入庫存清單，如需儲位比對可先至「盤點」頁匯入";
     $("stockHint").textContent = current()?.imported ? "掃描或輸入料號，跳至該筆實發量。" :
-      hasStock() ? "帳數包含所有儲位，含空白儲位。" : "可至盤點頁匯入庫存清單，自動帶入帳數與儲位。";
+      hasStock() ? "帳數包含所有儲位，含空白儲位。" : "可手動輸入料號與發料量。";
   }
   let highlightTimer;
   function register(value) {
@@ -301,6 +303,7 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
   }
 
   function renderRows() {
+    lookup();
     const rows = current()?.rows ?? [];
     $("issueRows").replaceChildren();
     progress();

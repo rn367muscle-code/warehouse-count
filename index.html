@@ -42,73 +42,73 @@
     </div>
   </header>
   <main class="container">
-    <p class="warning" id="storageWarning" role="alert" hidden></p>
-    <section class="import-panel" aria-labelledby="importTitle">
-      <div class="import-info">
-        <h2 id="importTitle"><span class="step">1</span>匯入庫存清單</h2>
-        <p id="importHint">支援 .xls、.xlsx、.csv、.txt、.htm、.html</p>
-        <div id="importMeta" hidden>
-          <p><span id="fileName"></span><span id="rowCount"></span></p>
-          <p id="importTime"></p>
-        </div>
-      </div>
-      <div class="import-actions">
-        <input type="file" id="stockFile" accept=".xls,.xlsx,.csv,.txt,.htm,.html" hidden>
-        <button class="primary" id="chooseFile" disabled><svg class="ico"><use href="#upload"/></svg><span>選擇檔案</span></button>
-        <button class="plain" id="viewStock" hidden><svg class="ico"><use href="#list"/></svg>查看庫存清單</button>
-      </div>
-      <svg class="warehouse-art" viewBox="0 0 422 160" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
-        <defs>
-          <g id="parcel">
-            <path d="M0 0h46v35H0z" fill="#edb767"/>
-            <path d="M31 0h15v35H31z" fill="#d79349"/>
-            <path d="M12 0h7v12l-3.5-2-3.5 2z" fill="#fff0bb"/>
-            <path d="M4 28h11v3H4z" fill="#915f30"/>
-          </g>
-          <g id="wheel">
-            <circle r="17" fill="#153f39"/><circle r="9" fill="#90bcb0"/><circle r="4" fill="#315e55"/>
-          </g>
-        </defs>
-        <!-- 倉庫外牆、卸貨門與地面 -->
-        <path d="M9 136h407M30 145h38m303 0h30" stroke="#a8d1bd" stroke-width="1.6" stroke-linecap="round"/>
-        <path d="M0 135V86l49-19 76 20v48" fill="#daeee3"/>
-        <path d="M67 135V56l98-39 97 39v79z" fill="#c6e4d5"/>
-        <path d="M165 17h93l97 39h-93z" fill="#a1cebb"/>
-        <path d="M262 56h93v79h-93z" fill="#b6dcca"/>
-        <path d="m61 57 104-41 100 40" stroke="#93c7b0" stroke-width="6" fill="none" stroke-linejoin="round"/>
-        <path d="M278 63h62v16h-62zM85 64h23v15H85zm30 0h23v15h-23z" fill="#eefaf0"/>
-        <path d="M157 63h85v72h-85z" fill="#88bfaa"/>
-        <path d="M162 68h75v28h-75z" fill="#a9d7c3"/>
-        <path d="M162 75h75m-75 7h75m-75 7h75" stroke="#79b39f" stroke-width="2"/>
-        <g fill="#f5fcf5"><path d="M10 51h54a9 9 0 0 0-13-8 13 13 0 0 0-25 1q-11-3-16 7M306 27h59q-5-10-15-8a13 13 0 0 0-24-2q-15-1-20 10"/></g>
-        <ellipse cx="226" cy="140" rx="155" ry="7" fill="#8ebda9" opacity=".48"/>
-        <!-- 棧板和紙箱 -->
-        <use href="#parcel" x="85" y="94"/><use href="#parcel" x="133" y="94"/>
-        <use href="#parcel" x="108" y="57"/>
-        <path fill="#96653d" d="M80 130h104v5H80zm5 5h12v5H85zm42 0h12v5h-12zm40 0h12v5h-12z"/>
-        <!-- 堆高機 -->
-        <path fill="#28574f" d="M201 47h9v83h-9zM189 66h8v62h-8z"/>
-        <path fill="#173f39" d="M113 124h89v5h-89zM200 52h10v5h-10zM200 68h10v5h-10z"/>
-        <path d="M225 97l17-57h64l15 61m-23-59v51" fill="none" stroke="#184b41" stroke-width="7" stroke-linejoin="round"/>
-        <path d="M237 35h72v9h-72z" fill="#286d5c"/>
-        <path d="M290 34v-4q0-6 5-6t5 6v4" fill="#e79d36"/>
-        <path d="m243 95 10-23m-7-3 15 6m9 12h15q6 0 6-9V66" fill="none" stroke="#1c5046" stroke-width="5" stroke-linecap="round"/>
-        <path d="M208 92h36l16 14h25l12-22h41q14 0 14 14v22q0 9-10 9H208z" fill="#ffbd49"/>
-        <path d="M211 95h28l14 15h38l8-15h53v21H215z" fill="#f7ab33"/>
-        <path d="M212 121h138v10H212z" fill="#32665a"/>
-        <path d="M310 101h24m-24 6h24" stroke="#98632a" stroke-width="3" stroke-linecap="round"/>
-        <use href="#wheel" x="235" y="126"/><use href="#wheel" x="322" y="126"/>
-        <path d="m376 138 9-29h5l9 29" fill="#e3934e"/><path d="M382 119h11l2 7h-15z" fill="#fff7d7"/><path d="M373 138h29" stroke="#32665a" stroke-width="4" stroke-linecap="round"/>
-      </svg>
-    </section>
-    <div id="importWarning" class="warning" role="alert" hidden></div>
-
     <nav class="modes" aria-label="作業切換">
       <button id="countTab" aria-pressed="true" aria-controls="countPage">盤點</button>
       <button id="issueTab" aria-pressed="false" aria-controls="issuePage">發料</button>
       <button id="returnTab" aria-pressed="false" aria-controls="returnPage">回料盤損</button>
     </nav>
+    <p class="warning" id="storageWarning" role="alert" hidden></p>
     <div class="workspace" id="countPage">
+      <section class="import-panel" aria-labelledby="importTitle">
+        <div class="import-info">
+          <h2 id="importTitle"><span class="step">1</span>匯入庫存清單</h2>
+          <p id="importHint">支援 .xls、.xlsx、.csv、.txt、.htm、.html</p>
+          <div id="importMeta" hidden>
+            <p><span id="fileName"></span><span id="rowCount"></span></p>
+            <p id="importTime"></p>
+          </div>
+        </div>
+        <div class="import-actions">
+          <input type="file" id="stockFile" accept=".xls,.xlsx,.csv,.txt,.htm,.html" hidden>
+          <button class="primary" id="chooseFile" disabled><svg class="ico"><use href="#upload"/></svg><span>選擇檔案</span></button>
+          <button class="plain" id="viewStock" hidden><svg class="ico"><use href="#list"/></svg>查看庫存清單</button>
+        </div>
+        <svg class="warehouse-art" viewBox="0 0 422 160" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+          <defs>
+            <g id="parcel">
+              <path d="M0 0h46v35H0z" fill="#edb767"/>
+              <path d="M31 0h15v35H31z" fill="#d79349"/>
+              <path d="M12 0h7v12l-3.5-2-3.5 2z" fill="#fff0bb"/>
+              <path d="M4 28h11v3H4z" fill="#915f30"/>
+            </g>
+            <g id="wheel">
+              <circle r="17" fill="#153f39"/><circle r="9" fill="#90bcb0"/><circle r="4" fill="#315e55"/>
+            </g>
+          </defs>
+          <!-- 倉庫外牆、卸貨門與地面 -->
+          <path d="M9 136h407M30 145h38m303 0h30" stroke="#a8d1bd" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M0 135V86l49-19 76 20v48" fill="#daeee3"/>
+          <path d="M67 135V56l98-39 97 39v79z" fill="#c6e4d5"/>
+          <path d="M165 17h93l97 39h-93z" fill="#a1cebb"/>
+          <path d="M262 56h93v79h-93z" fill="#b6dcca"/>
+          <path d="m61 57 104-41 100 40" stroke="#93c7b0" stroke-width="6" fill="none" stroke-linejoin="round"/>
+          <path d="M278 63h62v16h-62zM85 64h23v15H85zm30 0h23v15h-23z" fill="#eefaf0"/>
+          <path d="M157 63h85v72h-85z" fill="#88bfaa"/>
+          <path d="M162 68h75v28h-75z" fill="#a9d7c3"/>
+          <path d="M162 75h75m-75 7h75m-75 7h75" stroke="#79b39f" stroke-width="2"/>
+          <g fill="#f5fcf5"><path d="M10 51h54a9 9 0 0 0-13-8 13 13 0 0 0-25 1q-11-3-16 7M306 27h59q-5-10-15-8a13 13 0 0 0-24-2q-15-1-20 10"/></g>
+          <ellipse cx="226" cy="140" rx="155" ry="7" fill="#8ebda9" opacity=".48"/>
+          <!-- 棧板和紙箱 -->
+          <use href="#parcel" x="85" y="94"/><use href="#parcel" x="133" y="94"/>
+          <use href="#parcel" x="108" y="57"/>
+          <path fill="#96653d" d="M80 130h104v5H80zm5 5h12v5H85zm42 0h12v5h-12zm40 0h12v5h-12z"/>
+          <!-- 堆高機 -->
+          <path fill="#28574f" d="M201 47h9v83h-9zM189 66h8v62h-8z"/>
+          <path fill="#173f39" d="M113 124h89v5h-89zM200 52h10v5h-10zM200 68h10v5h-10z"/>
+          <path d="M225 97l17-57h64l15 61m-23-59v51" fill="none" stroke="#184b41" stroke-width="7" stroke-linejoin="round"/>
+          <path d="M237 35h72v9h-72z" fill="#286d5c"/>
+          <path d="M290 34v-4q0-6 5-6t5 6v4" fill="#e79d36"/>
+          <path d="m243 95 10-23m-7-3 15 6m9 12h15q6 0 6-9V66" fill="none" stroke="#1c5046" stroke-width="5" stroke-linecap="round"/>
+          <path d="M208 92h36l16 14h25l12-22h41q14 0 14 14v22q0 9-10 9H208z" fill="#ffbd49"/>
+          <path d="M211 95h28l14 15h38l8-15h53v21H215z" fill="#f7ab33"/>
+          <path d="M212 121h138v10H212z" fill="#32665a"/>
+          <path d="M310 101h24m-24 6h24" stroke="#98632a" stroke-width="3" stroke-linecap="round"/>
+          <use href="#wheel" x="235" y="126"/><use href="#wheel" x="322" y="126"/>
+          <path d="m376 138 9-29h5l9 29" fill="#e3934e"/><path d="M382 119h11l2 7h-15z" fill="#fff7d7"/><path d="M373 138h29" stroke="#32665a" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+      </section>
+      <div id="importWarning" class="warning" role="alert" hidden></div>
+
       <section class="card count-card" aria-labelledby="countTitle">
         <div class="section-head">
           <h2 id="countTitle"><span class="step">2</span><span id="formTitle">盤點</span></h2>
@@ -221,6 +221,7 @@
           <input hidden type="file" id="detailFile" accept=".xlsx,.xls,.csv,.htm,.html">
           <button id="importDetail">匯入工單明細</button>
         </div>
+        <p id="issueStockLink" class="stockLink"></p>
         <p id="detailHint">沒有 ERP 明細？直接在下方加入料號。</p>
         <div id="importError" role="alert" class="loss" hidden></div>
       </section>
