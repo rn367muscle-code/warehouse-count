@@ -647,6 +647,7 @@
   });
 
   let openingCalculator = false;
+  let calcOpenedAt, backdropDown;
   actualInput.oninput = () => lookup();
   actualInput.onblur = () => {
     if (!openingCalculator) commitActual(true);
@@ -662,13 +663,23 @@
   calcButton.onpointerdown = event => event.preventDefault();
   calcButton.onclick = () => {
     openingCalculator = true;
+    actualInput.blur();
     calcButton.focus({ preventScroll: true });
     openingCalculator = false;
+    backdropDown = false;
+    calcOpenedAt = performance.now();
     showDialog(calculator);
     showActual(readActual());
   };
+  calculator.onpointerdown = event => {
+    backdropDown = event.target === calculator;
+  };
+  calculator.onpointercancel = () => { backdropDown = false; };
   calculator.onclick = event => {
-    if (event.target === calculator) closeDialog(calculator);
+    if (backdropDown && event.target === calculator && performance.now() - calcOpenedAt > 400) {
+      closeDialog(calculator);
+    }
+    backdropDown = false;
   };
 
   function pressKey(key) {
@@ -676,8 +687,8 @@
       if (commitActual() !== undefined) closeDialog(calculator);
       return;
     }
-    let start = calcExpression.selectionStart;
-    const end = calcExpression.selectionEnd;
+    let start = calcExpression.selectionStart ?? actualInput.value.length;
+    const end = calcExpression.selectionEnd ?? actualInput.value.length;
     if (key === "C") {
       actualInput.value = "";
     } else {

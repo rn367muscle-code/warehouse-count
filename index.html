@@ -250,11 +250,21 @@
       <div id="orderDetail">
         <section class="card">
           <h2><span class="step">2</span>發料登記</h2>
-          <strong id="outputName"></strong>
+          <div class="issueBar" id="issueHeading">
+            <strong id="outputName"></strong>
+            <select id="issueSort" aria-label="發料排序" hidden>
+              <option value="original">原序</option>
+              <option value="part">料號 A→Z</option>
+              <option value="location">儲位 A→Z</option>
+              <option value="plan">數量 小→大</option>
+            </select>
+          </div>
           <form id="issueForm" novalidate>
             <label for="issuePart">料號</label>
             <div class="issueBar">
-              <input id="issuePart" autocomplete="off" required>
+              <input id="issuePart" autocomplete="off" required autocapitalize="characters" autocorrect="off" spellcheck="false"
+                role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="issuePartOptions">
+              <div class="options" id="issuePartOptions" role="listbox" aria-label="發料料號選項" hidden></div>
               <button type="button" id="issueScan"><svg class="ico"><use href="#camera"/></svg>掃描</button>
               <button class="primary">加入料號</button>
             </div>

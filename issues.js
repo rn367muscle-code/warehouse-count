@@ -121,7 +121,10 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
     return { name, numbers: [...numbers], rows, imported: true };
   }
 
+  const sort = $("issueSort");
+  const lines = new Map();
   function replaceBatch(order) {
+    sort.value = "original";
     if (current() && !current().completed) data.orders.splice(data.index, 1);
     if (order) {
       const base = order.name;
@@ -181,6 +184,7 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
     $("clearDetail").disabled = !order?.imported;
     $("detailHint").textContent = order?.imported ? "已合併為 " + order.rows.length + " 筆料號。" : "沒有 ERP 明細？直接在下方加入料號。";
     $("importError").hidden = $("unfinishedPrompt").hidden = true;
+    hideOptions();
     form.reset();
     renderRows();
   }
@@ -192,10 +196,81 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
     $("stockHint").textContent = current()?.imported ? "掃描或輸入料號，跳至該筆實發量。" :
       hasStock() ? "帳數包含所有儲位，含空白儲位。" : "可手動輸入料號與發料量。";
   }
+  const options = $("issuePartOptions");
+  function hideOptions() {
+    options.hidden = true;
+    part.setAttribute("aria-expanded", "false");
+    part.removeAttribute("aria-activedescendant");
+    options.replaceChildren();
+  }
+  function showOptions() {
+    hideOptions();
+    const query = normalize(part.value);
+    const order = current();
+    if (!query || order?.completed) return;
+    function addOption(code, detail) {
+      const button = el("button", code);
+      button.type = "button";
+      button.tabIndex = -1;
+      button.id = options.id + "-" + options.childElementCount;
+      button.setAttribute("role", "option");
+      if (detail) button.append(el("small", detail));
+      button.onpointerdown = button.onmousedown = event => event.preventDefault();
+      button.onclick = () => register(code);
+      options.append(button);
+    }
+    for (const row of order?.rows ?? []) {
+      if (!row.part.toUpperCase().includes(query)) continue;
+      const location = locationInfo(row).label.split("、")[0] || "儲位 —";
+      addOption(row.part, location + " · 應發量 " + (row.plan ?? "—"));
+      if (options.childElementCount >= 50) break;
+    }
+    if (!order?.imported && hasStock()) {
+      for (const code of byPart.keys()) {
+        if (options.childElementCount >= 50) break;
+        if (!lines.has(code) && code.toUpperCase().includes(query)) addOption(code);
+      }
+    }
+    if (!options.childElementCount) return;
+    options.hidden = false;
+    options.scrollTop = 0;
+    part.setAttribute("aria-expanded", "true");
+  }
+  part.oninput = () => {
+    const { value, selectionStart, selectionEnd } = part;
+    const upper = value.toUpperCase();
+    if (upper !== value) {
+      part.value = upper;
+      part.setSelectionRange(value.slice(0, selectionStart).toUpperCase().length,
+        value.slice(0, selectionEnd).toUpperCase().length);
+    }
+    showOptions();
+  };
+  part.onblur = hideOptions;
+  document.addEventListener("pointerdown", event => {
+    if (!options.hidden && event.target !== part && !options.contains(event.target)) hideOptions();
+  });
+  part.onkeydown = event => {
+    if (event.isComposing || options.hidden) return;
+    const active = options.querySelector('[aria-selected="true"]');
+    if (event.key === "Escape") hideOptions();
+    else if (event.key === "Enter" && active) active.click();
+    else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      const next = event.key === "ArrowDown" ? active?.nextElementSibling || options.firstElementChild :
+        active?.previousElementSibling || options.lastElementChild;
+      active?.removeAttribute("aria-selected");
+      next.setAttribute("aria-selected", "true");
+      part.setAttribute("aria-activedescendant", next.id);
+      next.scrollIntoView({ block: "nearest" });
+    } else return;
+    event.preventDefault();
+  };
+
   let highlightTimer;
   function register(value) {
     const code = normalize(value);
     if (!code) return toast("請輸入料號。");
+    hideOptions();
     form.reset();
     $("unfinishedPrompt").hidden = true;
     if (current()?.completed) return toast("發料已完成，請先新增工單。");
@@ -203,8 +278,7 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
       replaceBatch({ name: "手動發料 " + new Date().toLocaleString("zh-TW"), numbers: [], rows: [] });
     }
     const order = current();
-    let index = order.rows.findIndex(row => row.part === code);
-    if (index < 0) {
+    if (!lines.has(code)) {
       if (order.imported) {
         $("unfinishedPrompt").textContent = "此料號不在目前工單明細中";
         $("unfinishedPrompt").hidden = false;
@@ -214,12 +288,11 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
       const bins = byPart.get(code);
       const system = bins ? [...bins.values()].reduce((sum, bin) => sum + bin.units, 0) / 1000 : null;
       const location = bins ? [...bins.keys()].filter(Boolean).join("、") : "";
-      index = order.rows.length;
       order.rows.push({ part: code, system, location, actual: null, plan: null, returned: null });
       save();
       renderRows();
     }
-    const line = $("issueRows").children[index];
+    const line = lines.get(code);
     clearTimeout(highlightTimer);
     $("issueRows").querySelector(".located")?.classList.remove("located");
     line.classList.add("located");
@@ -302,10 +375,33 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
     return { label, hint: prefix + extras.join("、") };
   }
 
+  function sortRows() {
+    const rows = [...(current()?.rows ?? [])];
+    const natural = (a, b) => a.localeCompare(b, "en", { numeric: true });
+    const byCode = (a, b) => natural(a.part, b.part);
+    if (sort.value === "part") rows.sort(byCode);
+    if (sort.value === "plan") {
+      rows.sort((a, b) => (a.plan ?? Infinity) - (b.plan ?? Infinity) || byCode(a, b));
+    }
+    if (sort.value === "location") {
+      const labels = new Map(rows.map(row => [row, locationInfo(row).label]));
+      rows.sort((a, b) => {
+        const left = labels.get(a), right = labels.get(b);
+        return Number(!left) - Number(!right) || natural(left, right);
+      });
+    }
+    const fragment = document.createDocumentFragment();
+    for (const row of rows) fragment.append(lines.get(row.part));
+    $("issueRows").replaceChildren(fragment);
+  }
+  sort.onchange = sortRows;
+
   function renderRows() {
     lookup();
     const rows = current()?.rows ?? [];
-    $("issueRows").replaceChildren();
+    lines.clear();
+    sort.hidden = !rows.length;
+    $("issueHeading").hidden = !rows.length && !$("outputName").textContent;
     progress();
     for (const row of rows) {
       const line = el("div", null, "issueRow");
@@ -359,8 +455,9 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
       line.append(header);
       if (hint) line.append(el("div", hint, "locationHint"));
       line.append(fields);
-      $("issueRows").append(line);
+      lines.set(row.part, line);
     }
+    sortRows();
   }
 
   function table() {
