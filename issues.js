@@ -314,18 +314,28 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
     $("finishOrderBtn").disabled = !rows.length || !!order?.completed;
     $("copyIssue").disabled = $("exportIssue").disabled = !rows.length;
   }
-  const insufficient = row => row.system != null &&
-    [row.plan, row.actual].some(value => value != null && value > row.system);
+  function stockStatus(row) {
+    if (row.system == null) return "";
+    if (row.actual != null && row.actual > row.system) return "surplus";
+    if (row.plan != null && row.plan > row.system) return "shortage";
+    return "";
+  }
   $("finishOrderBtn").onclick = () => {
     const rows = current()?.rows;
     if (!rows?.length) return;
     const pending = rows.filter(row => row.actual == null);
-    const shortages = rows.filter(insufficient);
+    const shortages = rows.filter(row => stockStatus(row) === "shortage");
+    const surpluses = rows.filter(row => stockStatus(row) === "surplus");
     const codes = list => list.map(row => row.part).join("、");
-    $("finishSummary").replaceChildren(
-      el("div", "未完成筆數：" + pending.length + (pending.length ? "（" + codes(pending) + "）" : "")),
-      el("div", shortages.length ? "庫存不足：" + codes(shortages) : "庫存全數足夠", shortages.length ? "loss" : "")
+    const summary = $("finishSummary");
+    summary.replaceChildren(
+      el("div", "未完成筆數：" + pending.length + (pending.length ? "（" + codes(pending) + "）" : ""))
     );
+    if (shortages.length) summary.append(el("div", "庫存不足：" + codes(shortages), "loss"));
+    if (surpluses.length) {
+      summary.append(el("div", surpluses.length + " 筆實發大於帳數（需盤盈）：" + codes(surpluses), "surplus"));
+    }
+    if (!shortages.length && !surpluses.length) summary.append(el("div", "庫存全數足夠"));
     $("finishDialog").showModal();
   };
   $("revise").onclick = () => $("finishDialog").close();
@@ -378,7 +388,24 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
   function sortRows() {
     const rows = [...(current()?.rows ?? [])];
     const natural = (a, b) => a.localeCompare(b, "en", { numeric: true });
-    const byCode = (a, b) => natural(a.part, b.part);
+    function codeKey(part) {
+      const code = part.toUpperCase();
+      const segment = code.slice(4, 10);
+      const fragment = segment.match(/^(?:\d+Q\d+|Q\d+|\d+)/)?.[0] ?? "";
+      return {
+        code, category: code.slice(0, 4),
+        number: fragment ? Number(fragment.replace("Q", ".")) : Infinity,
+        remainder: segment.slice(fragment.length), suffix: code.slice(10)
+      };
+    }
+    const byCode = (a, b) => {
+      const left = codeKey(a.part), right = codeKey(b.part);
+      return natural(left.category, right.category) ||
+        (left.number === right.number ? 0 : left.number - right.number) ||
+        natural(left.remainder, right.remainder) ||
+        natural(left.suffix, right.suffix) ||
+        natural(left.code, right.code);
+    };
     if (sort.value === "part") rows.sort(byCode);
     if (sort.value === "plan") {
       rows.sort((a, b) => (a.plan ?? Infinity) - (b.plan ?? Infinity) || byCode(a, b));
@@ -418,7 +445,7 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
       header.append(el("strong", row.part));
       const { label, hint } = locationInfo(row);
       if (label) header.append(el("small", label));
-      const badge = el("span", "庫存不足", "shortage");
+      const badge = el("span");
       header.append(badge);
       if (row.details) {
         const tag = el("button", row.details.length + "張");
@@ -439,8 +466,11 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
         header.append(tag);
       } else if (!current().completed) header.append(remove);
       function updateStock() {
-        badge.hidden = !insufficient(row);
-        line.classList.toggle("insufficient", !badge.hidden);
+        const status = stockStatus(row);
+        badge.hidden = !status;
+        badge.className = status;
+        badge.textContent = status === "surplus" ? "需盤盈" : status === "shortage" ? "庫存不足" : "";
+        line.classList.toggle("insufficient", status === "shortage");
       }
       function changed() {
         updateStock();

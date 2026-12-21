@@ -605,7 +605,10 @@ td:last-child, th:last-child { text-align: right }
 #issueRows small, #issueRows .locationHint, #duplicateNumbers { overflow-wrap:anywhere }
 #issueRows .locationHint { color:#885710; font-size:13px; line-height:1.4; margin-bottom:4px }
 #issueRows small { color:var(--muted); font-size:14px }
-#issueRows .shortage { background:#ffebe6; color:var(--red); padding:3px 7px; border-radius:6px; font-weight:700 }
+#issueRows :is(.shortage,.surplus) { padding:3px 7px; border-radius:6px; font-weight:700 }
+#issueRows .shortage { background:#ffebe6; color:var(--red) }
+#issueRows .surplus { background:#fff3d6 }
+:is(#issueRows,#finishSummary) .surplus { color:#895400 }
 #issueRows .insufficient .balance { border-color:var(--red); color:var(--red) }
 #issueRows .located { background:#e1f6e6; box-shadow:inset 4px 0 var(--green); padding-inline:6px }
 #issuePage .balance.loss { font-size:14px }
