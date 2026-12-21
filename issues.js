@@ -388,24 +388,7 @@ function setupIssues({ $, el, byPart, namespace, decimalQuantity, milli, signed,
   function sortRows() {
     const rows = [...(current()?.rows ?? [])];
     const natural = (a, b) => a.localeCompare(b, "en", { numeric: true });
-    function codeKey(part) {
-      const code = part.toUpperCase();
-      const segment = code.slice(4, 10);
-      const fragment = segment.match(/^(?:\d+Q\d+|Q\d+|\d+)/)?.[0] ?? "";
-      return {
-        code, category: code.slice(0, 4),
-        number: fragment ? Number(fragment.replace("Q", ".")) : Infinity,
-        remainder: segment.slice(fragment.length), suffix: code.slice(10)
-      };
-    }
-    const byCode = (a, b) => {
-      const left = codeKey(a.part), right = codeKey(b.part);
-      return natural(left.category, right.category) ||
-        (left.number === right.number ? 0 : left.number - right.number) ||
-        natural(left.remainder, right.remainder) ||
-        natural(left.suffix, right.suffix) ||
-        natural(left.code, right.code);
-    };
+    const byCode = (a, b) => a.part < b.part ? -1 : a.part > b.part ? 1 : 0;
     if (sort.value === "part") rows.sort(byCode);
     if (sort.value === "plan") {
       rows.sort((a, b) => (a.plan ?? Infinity) - (b.plan ?? Infinity) || byCode(a, b));
